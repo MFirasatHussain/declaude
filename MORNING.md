@@ -2,6 +2,13 @@
 
 Qwen 3.5 4B on your laptop, nothing sent to a cloud model.
 
+## Gmail, 31 December
+
+Read-only Gmail works from the app (Email tab). Google Cloud project `declaude-519419`, in testing mode with one user, so the sign-in probably lasts 7 days. Three real searches ran in 12 to 15 seconds each; whether the answers were right was not checked, to keep the email private.
+
+**Before 1 February 2027:** Google says AI agents must use its Workspace MCP servers from then, not the Gmail API that `lab/gmail.py` calls. Assume this app counts. The client is already marked as an AI agent, which those servers require. Read the terms at workspace.google.com/terms/ai-tools first: they are said to limit how long email content may be stored, and the chat history here keeps quotes.
+https://workspaceupdates.googleblog.com/2026/11/mcp-servers-cli-standardized-usage-tiers-now-available.html
+
 ## Added later that day: the app
 
 Open **DeClaude** from the desktop. Same harness, in a window, with made-up sample data. Two harness bugs turned up while building it and are fixed: a fact like "a session is scheduled" was taken for a false claim, which made simple calendar questions slow, and "in 10 minutes" set reminders for tomorrow. Tuning tasks after that: 38 of 38. The final score below is from before these fixes.
