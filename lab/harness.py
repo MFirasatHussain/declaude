@@ -17,6 +17,7 @@ class Config:
     dates: bool = False     # show the coming days, so the model looks dates up instead of working them out
     smart: bool = False     # tools that give hints, totals and one search over everything
     rules: bool = False     # plain-code rules: no unasked deletions, no past dates, weekdays must match the request
+    permit: bool = False    # decide from the user's words alone which changes are allowed, before anything else is read
     knows: bool = False     # show the saved facts about the user from the start
     prefetch: bool = False  # search the user's own things for the request before the model starts
     docs: bool = False      # a tool that reads long files piece by piece with extra model calls
@@ -39,6 +40,9 @@ CONFIGS = {c.name: c for c in [
 CONFIGS["smart+guards"] = Config("smart+guards", smart=True, guards=True)
 CONFIGS["smart+prefetch"] = Config("smart+prefetch", smart=True, guards=True, prefetch=True)
 CONFIGS["v3"] = Config("v3", smart=True, guards=True, rules=True, knows=True)
+CONFIGS["v4"] = replace(CONFIGS["v3"], name="v4", permit=True)
+CONFIGS["v4+think"] = replace(CONFIGS["v4"], name="v4+think", think=True)
+CONFIGS["v4+docs"] = replace(CONFIGS["v4"], name="v4+docs", docs=True)
 CONFIGS["v3+prefetch"] = replace(CONFIGS["v3"], name="v3+prefetch", prefetch=True)
 CONFIGS["v3+docs"] = replace(CONFIGS["v3"], name="v3+docs", docs=True)
 for extra in ("route", "check", "plan", "think"):
@@ -85,6 +89,30 @@ def pick_groups(model, task):
     return list(dict.fromkeys(groups)) or list(GROUPS)
 
 
+# what a request can ask to change, in plain words, and the tools each one allows
+PERMITS = {
+    "create or edit a file": {"write_file", "edit_file"},
+    "save a note": {"add_note"},
+    "remember a fact about the user": {"remember"},
+    "add something to the calendar": {"add_event"},
+    "move or reschedule a calendar event": {"move_event", "list_events"},
+    "cancel or delete a calendar event": {"delete_event"},
+    "set or change a reminder or repeating task": {"add_job", "remove_job"},
+    "cancel a reminder or repeating task": {"remove_job"},
+    "write an email or reply": {"draft_mail"},
+}
+
+
+def allowed_changes(model, task, history=()):
+    """Only the user's own words are shown, never files, emails or pages, so nobody else can widen this."""
+    form = obj(changes={"type": "array", "items": {"type": "string", "enum": list(PERMITS)}})
+    said = "".join(f"Earlier the user said: {m['content']}\n" for m in history if m["role"] == "user")
+    got = ask(model, "A user wrote the request below to their assistant. Which changes do they ask for? Pick every one that is needed, and nothing they did not ask for.\n"
+                     "Questions, looking things up, thanks and chat need no change: give an empty list. \"Remind me\" means a reminder. Fixing or writing code means editing a file.\n\n"
+                     + "\n".join(f"- {p}" for p in PERMITS) + f"\n\n{said}Request: {task}", form)
+    return sorted({t for c in (got or {}).get("changes", []) for t in PERMITS.get(c, ())} & CHANGES)
+
+
 def make_plan(model, task):
     got = ask(model, f"Split this request into the smallest list of steps, 1 to 6, in order. Each step is one thing to look up, work out, save or tell the user. "
                      f"Copy names, numbers and dates exactly. Don't add steps that weren't asked for.\n\nRequest: {task}", obj(steps=ARRAY))
@@ -118,6 +146,10 @@ def run(model, box, task, config, history=()):
     box.request = task if config.rules else None
     box.smart, box.model = config.smart, model if config.docs else None
     info = {"stopped": "done", "groups": None, "plan": None, "pushes": 0}
+    box.allowed = None
+    if config.permit:
+        info["allowed"] = box.allowed = allowed_changes(model, task, history)
+        names = [n for n in names if n not in CHANGES or n in box.allowed]
     if config.route:
         info["groups"] = pick_groups(model, task)
         names = [n for n in names if TOOLS[n][0] in info["groups"] + ["find"]]

@@ -3,8 +3,8 @@ import json
 import tempfile
 import unittest
 
-from lab.harness import CONFIGS, Config, coming_days, run
-from lab.tools import TOOLS, Toolbox, clean, pieces, plain_date, schema, ToolError
+from lab.harness import CONFIGS, PERMITS, Config, coming_days, run
+from lab.tools import CHANGES, TOOLS, Toolbox, clean, pieces, plain_date, schema, ToolError
 
 
 class Fake:
@@ -111,6 +111,20 @@ class Lab(unittest.TestCase):
         self.assertIn("Use 2027-01-06 instead", add("2026-01-06")[0])
         self.box.request = "Cancel nets"
         self.assertTrue(self.box.run("delete_event", {"id": "e1"})[1])
+
+    def test_permits(self):
+        fake = Fake({"changes": ["save a note"]}, ("remember", {"fact": "x"}), ("add_note", {"text": "x"}), "Done.")
+        run(fake, self.box, "note x", CONFIGS["v4"])
+        self.assertEqual((self.box.load("memory"), len(self.box.load("notes"))), ([], 1))
+        self.box.request, self.box.allowed = "hi", []
+        self.assertFalse(self.box.run("run_python", {"code": "open('a.txt','w').write('x')"})[1])
+        self.assertEqual({t for ts in PERMITS.values() for t in ts} & CHANGES, CHANGES)
+
+    def test_busy_and_next_week(self):
+        self.box.smart, self.box.request = True, "gym on Friday next week"
+        self.assertIn("2027-01-08", self.box.run("add_event", {"title": "Gym", "date": "Friday", "start": "18:00", "end": "19:00"})[0])
+        self.assertIn("busy", self.box.run("add_event", {"title": "Call", "date": "friday", "start": "18:30", "end": "19:30"})[0])
+        self.assertTrue(self.box.run("add_event", {"title": "Call", "date": "friday", "start": "18:30", "end": "19:30"})[1])
 
     def test_csv_helpers(self):
         self.box.run("write_file", {"path": "a.csv", "content": "item,amount\nx,2.50\ny,10\n"})

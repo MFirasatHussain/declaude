@@ -211,17 +211,19 @@ def a_time(value):
     return f"{int(m[1]):02d}:{m[2]}"
 
 
-SAFE_IMPORTS = {"math", "json", "csv", "re", "statistics", "datetime", "collections", "itertools", "functools", "decimal", "fractions", "random", "string", "textwrap"}
+SAFE_IMPORTS = {"io", "math", "json", "csv", "re", "statistics", "datetime", "collections", "itertools", "functools", "decimal", "fractions", "random", "string", "textwrap"}
 BLOCKED = {"eval", "exec", "compile", "__import__", "globals", "locals", "vars", "getattr", "setattr", "delattr", "input", "breakpoint", "help"}
 RUNNER = r'''
 import builtins, pathlib, sys
 root = pathlib.Path(sys.argv[1]).resolve()
+read_only = sys.argv[2] == "read"
 real = open
 def guarded(file, mode="r", *a, **k):
     p = (root / str(file)).resolve()
     if root != p and root not in p.parents: raise PermissionError("outside the workspace")
     if ".lab" in p.parts: raise PermissionError("that folder is private")
     k.setdefault("encoding", "utf-8") if "b" not in mode else None
+    if read_only and set(mode) & set("wax+"): raise PermissionError("this request may not change files")
     return real(p, mode, *a, **k)
 import csv
 def number(v):
@@ -258,10 +260,13 @@ class Toolbox:
         self.log = []
         self.request = None  # the user's words. When set, deletions and weekdays are checked against them.
         self.warned = set()
+        self.allowed = None  # change tools this request may use. None means all.
 
     def refuse(self, name, args):
         """Plain-code rules that hold whatever the model wants."""
         said = (self.request or "").lower()
+        if self.allowed is not None and name in CHANGES and name not in self.allowed:
+            raise ToolError(f"The user did not ask for this kind of change, so {name} is blocked.")
         if name in ("delete_event", "remove_job") and not re.search(
                 r"\b(delet|cancel|remov|mov|reschedul|chang|clear|push|drop|replac|instead|shift|swap|stop|get rid|postpon|calendar|schedule|reminder)", said):
             raise ToolError("The user did not ask to delete anything, so this is blocked.")
@@ -280,6 +285,8 @@ class Toolbox:
     def run(self, name, args):
         try:
             args = clean(name, args, self.smart)
+            if self.request and "next week" in self.request.lower():  # a bare weekday then means that week
+                args = {k: v + " next week" if k in ("date", "from_date", "to_date", "on") and str(v).strip().lower() in DAYS and args.get("repeat") in (None, "once") else v for k, v in args.items()}
             if self.smart:
                 args = {k: str(plain_date(v, self.now.date())) if k in ("date", "from_date", "to_date") else REPEATS.get(v, v) if k == "repeat" else v for k, v in args.items()}
                 if args.get("repeat") == "once" and args.get("on"):
@@ -337,7 +344,9 @@ class Toolbox:
         if self.smart and boxes:
             text = f"[{boxes.count(' ')} open and {len(boxes) - boxes.count(' ')} done. The file starts below this line]\n" + text
         if self.smart and path.lower().endswith(".csv"):
-            text = f"[To calculate with this, use run_python with rows('{path}'). The file starts below this line]\n" + text
+            lines = text.splitlines()
+            if len(lines) > 6:  # what it can't see, it can't retype by hand
+                return "\n".join(lines[:4]) + f"\n[{len(lines) - 4} more rows not shown. Use run_python with rows('{path}') to work with all {len(lines) - 1} rows, and save_rows(name, rows) to write a CSV]"
         return text if len(text) <= 6000 else text[:6000] + f"\n[cut: this file has {len(text)} characters. Use {'ask_file' if self.model else 'search_files or run_python'} for the rest]"
 
     def ask_file(self, path, question):
@@ -445,6 +454,9 @@ class Toolbox:
             raise ToolError("The end must be after the start.")
         events = self.load("events")
         clash = [e["title"] for e in events if e["date"] == day.isoformat() and e["start"] < end and start < e["end"]]
+        if clash and self.request is not None and (day, start) not in self.warned:
+            self.warned.add((day, start))
+            raise ToolError(f"Not added: the user is busy then with {', '.join(clash)}. Do what the user asked for in that case. Only if they want it anyway, make the same call again.")
         events.append({"id": f"e{len(events) + 1}n", "title": title, "date": day.isoformat(), "start": start, "end": end})
         self.save("events", events)
         return f"Added {title} on {day:%A} {day} {start}-{end}." + (f" Note: it overlaps with {', '.join(clash)}." if clash else "")
@@ -523,7 +535,7 @@ class Toolbox:
             if isinstance(node, ast.Attribute) and node.attr.startswith("_") or isinstance(node, ast.Name) and (node.id in BLOCKED or node.id.startswith("__") and node.id != "__name__"):
                 raise ToolError("That isn't allowed in scripts here. Use plain Python and open().")
         try:
-            done = subprocess.run([sys.executable, "-I", "-X", "utf8", "-c", RUNNER, str(self.root)], input=code, capture_output=True, text=True, encoding="utf-8", timeout=10, cwd=self.root)
+            done = subprocess.run([sys.executable, "-I", "-X", "utf8", "-c", RUNNER, str(self.root), "write" if self.allowed is None or "write_file" in self.allowed else "read"], input=code, capture_output=True, text=True, encoding="utf-8", timeout=10, cwd=self.root)
         except subprocess.TimeoutExpired:
             raise ToolError("The script ran longer than 10 seconds.")
         if done.returncode:
