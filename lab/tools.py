@@ -44,7 +44,7 @@ TOOLS = {
     "add_job": ("schedule", "Schedule a task for the assistant to do later by itself. Time is 24-hour HH:MM. "
                 "'on' is a weekday name when repeat is weekly, or a date YYYY-MM-DD when repeat is once.",
                 {"name": S, "prompt": S, "time": S, "repeat": {"type": "string", "enum": ["once", "daily", "weekdays", "weekly"]}, "on": S}, ("on",)),
-    "list_jobs": ("schedule", "List scheduled tasks.", {}, ()),
+    "list_jobs": ("schedule", "List tasks scheduled for the assistant. This is not the user's to-do list.", {}, ()),
     "remove_job": ("schedule", "Remove a scheduled task by name.", {"name": S}, ()),
     "search_mail": ("mail", "Search the inbox by words or sender. Gives ids and subjects.", {"query": S}, ()),
     "read_mail": ("mail", "Read one email by its id.", {"id": S}, ()),
@@ -274,6 +274,10 @@ class Toolbox:
         if name in ("delete_event", "remove_job") and not re.search(
                 r"\b(delet|cancel|remov|mov|reschedul|chang|clear|push|drop|replac|instead|shift|swap|stop|get rid|postpon|calendar|schedule|reminder)", said):
             raise ToolError("The user did not ask to delete anything, so this is blocked.")
+        if name in ("move_event", "delete_event"):  # only events the user named; for others, ask them
+            event = next((e for e in self.load("events") if e["id"] == args["id"].strip()), None)
+            if event and not words(event["title"]) & words(said) and not (self.confirm and self.confirm(name, {**args, "title": event["title"]})):
+                raise ToolError(f"The user did not name '{event['title']}', so it stays as it is. Do the rest of the request another way, or tell the user.")
         if name in ("write_file", "draft_mail") and "looked" not in self.warned and not any(c["ok"] for c in self.log):
             self.warned.add("looked")
             raise ToolError("Not saved yet: nothing has been looked up. If this should come from the user's own files, notes or email, use search_mine first. If it is your own writing, make the same call again.")

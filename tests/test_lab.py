@@ -144,6 +144,14 @@ class Lab(unittest.TestCase):
         self.assertIn("don't include a Monday", look("today")[0])
         self.assertTrue(look("monday")[1])
 
+    def test_other_appointments_stay_put(self):
+        self.box.save("events", [{"id": "e1", "title": "Dentist", "date": "2027-01-05", "start": "15:00", "end": "15:45"}])
+        move = lambda: self.box.run("move_event", {"id": "e1", "date": "2027-01-05", "start": "17:00", "end": "17:45"})
+        self.box.request = "Move things so I can get a haircut at 3"
+        self.assertIn("did not name 'Dentist'", move()[0])
+        self.box.request = "Move the dentist to 5"
+        self.assertTrue(move()[1])
+
     def test_csv_helpers(self):
         self.box.run("write_file", {"path": "a.csv", "content": "item,amount\nx,2.50\ny,10\n"})
         self.assertEqual(self.box.run("run_python", {"code": "print(sum(r['amount'] for r in rows('a.csv')))"})[0], "12.5")
