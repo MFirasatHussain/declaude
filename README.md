@@ -1,0 +1,44 @@
+# Harness Lab
+
+How much everyday assistant work can a 4-billion-parameter model do on a laptop, if the code around it is good enough?
+
+The model is Qwen 3.5 4B in Ollama. It only produces text. The harness decides what it sees, checks each tool call, runs it, and catches mistakes. Python standard library only, nothing to install.
+
+## Use it
+
+```
+python -m lab.app                      chat
+python -m lab.app "what's on friday"   one request
+python -m lab.app --write "tell Kim the export is fixed"
+python -m lab.app --jobs               run scheduled tasks while this stays open
+```
+
+It works in the `workspace` folder. It can't reach files outside it, and it never sends email: it only saves drafts.
+Mail, calendar and gym read JSON files in `workspace/.lab`. They aren't connected to real accounts.
+Web search covers Wikipedia. Set `BRAVE_API_KEY` for the whole web.
+Scripts the model writes are fenced (few imports, workspace files only, 10 seconds). That stops accidents, not a determined attacker.
+
+## Measure it
+
+```
+python -m unittest                                              code tests, no model
+python -m lab.evals --configs native,smart --out results/try    scorecard
+python -m lab.why results/try                                   what went wrong, step by step
+```
+
+These are our own tasks, not a standard benchmark. Each check looks at what really changed: the right event on the right day, and nothing else touched. All data is made up.
+
+| Tasks | Used for |
+|---|---|
+| dev (24), hard (8), long (5) | tuning |
+| hold (17), hard-hold (8) | final score only |
+
+Scores are in `results`. Each technique is a switch in `lab/harness.py`, so it can be measured alone.
+
+## Files
+
+- `lab/harness.py`: the loop and its switches
+- `lab/tools.py`: the tools
+- `lab/voice.py`: writes in your voice; rules in `private/voice.json`, or `voice.example.json`
+- `lab/tasks.py`, `lab/evals.py`: tasks, checks and scoring
+- `lab/pi_eval.py`: the same tasks through the Pi harness
