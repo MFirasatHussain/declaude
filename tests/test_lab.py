@@ -113,12 +113,12 @@ class Lab(unittest.TestCase):
         self.assertTrue(self.box.run("delete_event", {"id": "e1"})[1])
 
     def test_permits(self):
-        fake = Fake({"changes": ["save a note"]}, ("remember", {"fact": "x"}), ("add_note", {"text": "x"}), "Done.")
+        fake = Fake({"save_note": True}, ("remember", {"fact": "x"}), ("add_note", {"text": "x"}), "Done.")
         run(fake, self.box, "note x", CONFIGS["v4"])
         self.assertEqual((self.box.load("memory"), len(self.box.load("notes"))), ([], 1))
         self.box.request, self.box.allowed = "hi", []
         self.assertFalse(self.box.run("run_python", {"code": "open('a.txt','w').write('x')"})[1])
-        self.assertEqual({t for ts in PERMITS.values() for t in ts} & CHANGES, CHANGES)
+        self.assertEqual({t for _, ts in PERMITS.values() for t in ts}, CHANGES)
 
     def test_busy_and_next_week(self):
         self.box.smart, self.box.request = True, "gym on Friday next week"

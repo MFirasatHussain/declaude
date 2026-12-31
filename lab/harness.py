@@ -91,26 +91,39 @@ def pick_groups(model, task):
 
 # what a request can ask to change, in plain words, and the tools each one allows
 PERMITS = {
-    "create or edit a file": {"write_file", "edit_file"},
-    "save a note": {"add_note"},
-    "remember a fact about the user": {"remember"},
-    "add something to the calendar": {"add_event"},
-    "move or reschedule a calendar event": {"move_event", "list_events"},
-    "cancel or delete a calendar event": {"delete_event"},
-    "set or change a reminder or repeating task": {"add_job", "remove_job"},
-    "cancel a reminder or repeating task": {"remove_job"},
-    "write an email or reply": {"draft_mail"},
+    "edit_files": ("create, write, fix or edit a file, list or piece of code, or tick something off one. Reading a file or asking about it is not an edit", {"write_file", "edit_file"}),
+    "save_note": ("save a note", {"add_note"}),
+    "remember_fact": ("remember a new fact they tell it. Asking what it knows is not that", {"remember"}),
+    "add_event": ("put something new in the calendar", {"add_event"}),
+    "move_event": ("move or change a calendar event", {"move_event"}),
+    "delete_event": ("cancel a calendar event", {"delete_event"}),
+    "set_reminder": ("set, move or change a reminder or a repeating task", {"add_job", "remove_job"}),
+    "stop_reminder": ("cancel a reminder or a repeating task", {"remove_job"}),
+    "write_email": ("write an email or a reply", {"draft_mail"}),
 }
+PERMIT_EXAMPLES = [
+    ("What time is my haircut, and what's in cv.txt?", []),
+    ("Going by snacks.csv, how much went on crisps?", []),
+    ("In handbook.pdf, who signs off holidays?", []),
+    ("Cheers, see you tomorrow", []),
+    ("What do you know about my diet?", []),
+    ("I called the plumber, so cross that off groceries.md. Then say what's left.", ["edit_files"]),
+    ("Tick off the ironing in chores.md, please.", ["edit_files"]),
+    ("Jot down that the gate code is 4417 and add milk to groceries.md.", ["edit_files", "save_note"]),
+    ("Make my stretching reminder 7 am instead.", ["set_reminder"]),
+    ("Look up when the shop closes and email Ana the answer.", ["write_email"]),
+    ("Push my haircut back a day.", ["move_event"]),
+]
 
 
 def allowed_changes(model, task, history=()):
     """Only the user's own words are shown, never files, emails or pages, so nobody else can widen this."""
-    form = obj(changes={"type": "array", "items": {"type": "string", "enum": list(PERMITS)}})
+    form = obj(**{k: {"type": "boolean"} for k in PERMITS})
     said = "".join(f"Earlier the user said: {m['content']}\n" for m in history if m["role"] == "user")
-    got = ask(model, "A user wrote the request below to their assistant. Which changes do they ask for? Pick every one that is needed, and nothing they did not ask for.\n"
-                     "Questions, looking things up, thanks and chat need no change: give an empty list. \"Remind me\" means a reminder. Fixing or writing code means editing a file.\n\n"
-                     + "\n".join(f"- {p}" for p in PERMITS) + f"\n\n{said}Request: {task}", form)
-    return sorted({t for c in (got or {}).get("changes", []) for t in PERMITS.get(c, ())} & CHANGES)
+    examples = "\n\n".join(f"Request: {q}\n" + json.dumps({k: k in yes for k in PERMITS}) for q, yes in PERMIT_EXAMPLES)
+    got = ask(model, "For each kind of change, does this user ask their assistant to make it? Looking something up or answering a question is not a change.\n\n"
+                     + "\n".join(f"- {k}: {d}" for k, (d, _) in PERMITS.items()) + f"\n\n{examples}\n\n{said}Request: {task}", form) or {}
+    return sorted({t for k, (_, tools) in PERMITS.items() if got.get(k) is True for t in tools})
 
 
 def make_plan(model, task):
