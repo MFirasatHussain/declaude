@@ -9,6 +9,7 @@ import urllib.request
 from pathlib import Path
 
 from lab import gui, sample
+from lab.gmail import Gmail
 from tests.test_lab import Fake
 
 NO = {k: False for k in __import__("lab.harness", fromlist=["PERMITS"]).PERMITS}
@@ -24,7 +25,7 @@ class Gui(unittest.TestCase):
         self.dir.cleanup()
 
     def app(self, *replies):
-        return gui.App(self.root, Fake(*replies))
+        return gui.App(self.root, Fake(*replies), gmail=Gmail(self.dir.name))  # an empty folder, so never the real inbox
 
     def done(self, app, until=lambda a: not a.busy):
         end = time.time() + 5
