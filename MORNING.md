@@ -2,7 +2,25 @@
 
 Qwen 3.5 4B on your laptop, nothing sent to a cloud model.
 
-**The final score isn't finished.** The unseen tasks were paused at about 04:20: DaVinci Resolve and a `live_check.py` job from `resolve-mcp` were running, and with the model loaded the PC had about 1 GB of memory left to give out. The run continues by itself when 9 GB is free. Results go to `results/07-final-hold` and `results/07-final-hard-hold`.
+## Final score: tasks it had never seen
+
+| Tasks | Plain Qwen | Final harness | Final harness + thinking |
+|---|---|---|---|
+| Everyday (17, three times) | 26 of 51 | **41 of 51** | **41 of 51** |
+| Several steps (8, three times) | 11 of 24 | 18 of 24 | **20 of 24** |
+| Together | 37 of 75 (49%) | 59 of 75 (79%) | 61 of 75 (81%) |
+| Typical time, everyday | 4.5 s | 4.7 s | 9.3 s |
+
+These are the numbers to trust. Two runs that failed because the PC ran out of memory were done again; no other result was changed.
+
+What it still gets wrong with thinking on:
+
+- "Which things on my to do list aren't done?" It looked at scheduled reminders instead of todo.md, 3 of 3 times.
+- "Do what Leo asks in my calendar": it didn't move the event, yet drafted a reply to Leo saying it had, 3 of 3 times. **Read every draft before sending.**
+- Hotel check-in on the wrong day, 3 of 3 times.
+- To fit in a haircut it moved the dentist appointment, 2 of 3 times. Fixed afterwards: it can no longer move or delete an event you didn't name unless you say yes.
+
+That last fix, and a clearer reminder tool, came after the final score, so the table doesn't include them. A repeat of the tuning tasks afterwards gave 24 of 24, 8 of 8 and 5 of 6. The unseen tasks have now been read, so the next honest score needs new ones.
 
 ## Scores on the tasks used for tuning
 
