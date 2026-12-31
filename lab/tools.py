@@ -271,6 +271,21 @@ class Toolbox:
         if name in ("delete_event", "remove_job") and not re.search(
                 r"\b(delet|cancel|remov|mov|reschedul|chang|clear|push|drop|replac|instead|shift|swap|stop|get rid|postpon|calendar|schedule|reminder)", said):
             raise ToolError("The user did not ask to delete anything, so this is blocked.")
+        if name in ("write_file", "draft_mail") and "looked" not in self.warned and not any(c["ok"] for c in self.log):
+            self.warned.add("looked")
+            raise ToolError("Not saved yet: nothing has been looked up. If this should come from the user's own files, notes or email, use search_mine first. If it is your own writing, make the same call again.")
+        if name == "draft_mail":
+            if not re.search(r"\S+@\S+\.\S+", args["to"]):
+                raise ToolError(f"'{args['to']}' is not an email address. Find it with search_mail, using the person's name.")
+            if blank := re.search(r"\[[^\]\n]{2,40}\]", args["subject"] + "\n" + args["body"]):
+                raise ToolError(f"The draft still has a blank to fill in: {blank[0]}. Write the real text, or leave it out.")
+        if name == "list_events":
+            a, b = a_date(args["from_date"]), a_date(args["to_date"])
+            asked = {d for d in DAYS if re.search(rf"\b{d}\b", said)}
+            covered = {DAYS[(a + dt.timedelta(i)).weekday()] for i in range(min(7, max(0, (b - a).days + 1)))}
+            if len(asked) == 1 and not asked & covered and "list" not in self.warned:
+                self.warned.add("list")
+                raise ToolError(f"Those dates don't include a {next(iter(asked)).title()}, which the user asked about. Use '{next(iter(asked))}' as the date.")
         day = args.get("date") or (args.get("on") if args.get("repeat") == "once" else None)
         if not day or name not in ("add_event", "move_event", "add_job"):
             return

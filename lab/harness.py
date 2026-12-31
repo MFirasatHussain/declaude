@@ -1,6 +1,7 @@
 """The loop around the model. Every technique is a switch, so each can be measured alone."""
 import datetime as dt
 import json
+import re
 from dataclasses import dataclass, replace
 
 from .tools import CHANGES, GROUPS, TOOLS, schema
@@ -250,6 +251,6 @@ def unbacked(log, answer):
     """The answer claims a change, but no change went through."""
     if not answer:
         return "You gave no answer. Finish the request, then tell the user the result."
-    if any(c in answer.lower() for c in CLAIMS) and not any(c["ok"] and c["tool"] in CHANGES | {"run_python"} for c in log):
+    if any(c in answer.lower() for c in CLAIMS) and not any(c["ok"] and (c["tool"] in CHANGES or c["tool"] == "run_python" and re.search(r"open\(|save_rows", str(c["args"]))) for c in log):
         return "Nothing has actually been changed yet: no tool call did that. Make the tool call now, or tell the user it wasn't done."
     return ""

@@ -130,6 +130,17 @@ class Lab(unittest.TestCase):
         self.box.smart, self.box.request = True, "gym monday and friday of next week"
         self.assertIn("Next week's Friday is 2027-01-08", self.box.run("add_event", {"title": "Gym", "date": "2027-01-01", "start": "18:00", "end": "19:00"})[0])
 
+    def test_looks_before_writing(self):
+        self.box.smart, self.box.request = True, "email Priya, and what's on monday?"
+        mail = lambda to, body="Hi": self.box.run("draft_mail", {"to": to, "subject": "a", "body": body})
+        self.assertIn("nothing has been looked up", mail("p@example.com")[0])
+        self.assertIn("not an email address", mail("Priya")[0])
+        self.assertIn("blank", mail("p@example.com", "Hi [Name]")[0])
+        self.assertTrue(mail("p@example.com")[1])
+        look = lambda day: self.box.run("list_events", {"from_date": day, "to_date": day})
+        self.assertIn("don't include a Monday", look("today")[0])
+        self.assertTrue(look("monday")[1])
+
     def test_csv_helpers(self):
         self.box.run("write_file", {"path": "a.csv", "content": "item,amount\nx,2.50\ny,10\n"})
         self.assertEqual(self.box.run("run_python", {"code": "print(sum(r['amount'] for r in rows('a.csv')))"})[0], "12.5")
