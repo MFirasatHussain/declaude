@@ -185,7 +185,7 @@ task("y-squat-note", "mixed", "Work out my total squat volume (weight times reps
 task("y-reply", "mixed", "Draft a reply to Priya telling her the difference between her two signup numbers.", ["drafts"], lambda r: one(r.new("drafts"), to="priya@example.com", body=lambda b: has(b, "70")))
 HARD_HOLD = [n for n in T if n.startswith("y-")]
 
-# ---- LONG: a 60,000 character file, about twice what fits in the model's 8,192-token window
+# ---- LONG: a 47,000 character file, more than fits in the model's 8,192-token window
 FACTS = {17: "The committee agreed to hire Ruth Okafor as groundskeeper from 3 May.", 58: "Mr Bell reported that the pavilion roof repair cost 8,450 dollars, paid in June.",
          96: "The club bought a second-hand roller for 2,300 dollars.", 131: "The annual dinner is moved from the town hall to the Lantern Inn.", 163: "New floodlights were ordered for 6,900 dollars."}
 FILLER = ["Members discussed the fixture list and agreed that travel times need another look before the next meeting.", "The treasurer thanked volunteers for tidying the store room and listed small jobs still open.",
