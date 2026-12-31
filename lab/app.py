@@ -33,11 +33,10 @@ def due(job, last, now):
 
 
 def request(model, box, text, config, history=(), show=True):
-    before = len(box.log)
     box.now = dt.datetime.now()
     answer, info = run(model, box, text, config, history)
     if show:
-        for c in box.log[before:]:
+        for c in box.log:
             print(f"  {'·' if c['ok'] else '!'} {c['tool']} {json.dumps(c['args'], ensure_ascii=False)[:110]}")
     return answer or f"(stopped: {info['stopped']})"
 

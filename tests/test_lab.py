@@ -164,6 +164,11 @@ class Lab(unittest.TestCase):
     def test_coming_days(self):
         self.assertIn("2027-01-07 = Thursday, next Thursday, a week from today", coming_days(dt.datetime(2026, 12, 31, 9)))
 
+    def test_old_work_does_not_back_a_new_claim(self):
+        run(Fake(("add_note", {"text": "a"}), "Saved."), self.box, "note a", CONFIGS["guards"])
+        _, info = run(Fake("Saved b too.", "Sorry, I didn't."), self.box, "note b", CONFIGS["guards"])
+        self.assertEqual(info["pushes"], 1)
+
     def test_stops(self):
         _, info = run(Fake(*[("read_file", {"path": "no"})] * 9), self.box, "x", CONFIGS["native"])
         self.assertEqual(info["stopped"], "failures")

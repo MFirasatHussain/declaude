@@ -161,7 +161,7 @@ def run(model, box, task, config, history=()):
     box.request = task if config.rules else None
     box.smart, box.model = config.smart, model if config.docs else None
     info = {"stopped": "done", "groups": None, "plan": None, "pushes": 0}
-    box.allowed = None
+    box.allowed, box.log, box.warned = None, [], set()  # each request is judged by itself
     if config.permit:
         info["allowed"] = box.allowed = allowed_changes(model, task, history)
         if not box.confirm:  # with a user there to ask, the model may still propose other changes
