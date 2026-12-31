@@ -16,9 +16,9 @@ from .ollama import Model
 from .tools import Toolbox
 
 
-def workspace():
+def workspace(long=False):
     root = Path(tempfile.mkdtemp(prefix="lab_"))
-    for name, text in tasks.FILES.items():
+    for name, text in {**tasks.FILES, **({"club-minutes.txt": tasks.LONG_FILE} if long else {})}.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text, "utf-8")
     box = Toolbox(root, now=dt.datetime.fromisoformat(tasks.NOW), web=tasks.WEB)
@@ -39,7 +39,7 @@ def judge(name, box, answer, start):
 
 
 def one(name, config, seed, args):
-    box = workspace()
+    box = workspace(tasks.T[name]["area"] == "long")
     start = {n: (box.root / n).read_text("utf-8") for n in box.names()}
     model = Model(args.model, ctx=args.ctx, temperature=args.temperature, seed=seed)
     began = time.time()

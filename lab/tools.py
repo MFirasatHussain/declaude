@@ -27,6 +27,7 @@ TOOLS = {
     "search_mine": ("find", "Search everything the user has at once: files, notes, memory, email and calendar. Start here when it isn't clear where something is.", {"query": S}, ()),
     "list_files": ("files", "List every file in the workspace.", {}, ()),
     "read_file": ("files", "Read a text file.", {"path": S}, ()),
+    "ask_file": ("files", "Answer a question about a long file, or summarize it. Reads all of it, piece by piece.", {"path": S, "question": S}, ()),
     "write_file": ("files", "Create a file or replace all of its content.", {"path": S, "content": S}, ()),
     "edit_file": ("files", "Replace one exact piece of text in a file. Keeps the rest.", {"path": S, "find": S, "replace": S}, ()),
     "search_files": ("files", "Find lines in all files that contain some text.", {"text": S}, ()),
@@ -111,6 +112,19 @@ def ranked(query, items, text=lambda x: x):
     return [i for n, i in sorted(scored, key=lambda s: -s[0]) if n]
 
 
+def pieces(text, size=7000):
+    """Splits on line ends where possible."""
+    out, now = [], ""
+    for line in text.splitlines(keepends=True):
+        while len(line) > size:
+            out, line = out + [now + line[:size - len(now)]], line[size - len(now):]
+            now = ""
+        if len(now) + len(line) > size:
+            out, now = out + [now], ""
+        now += line
+    return out + [now] if now.strip() else out
+
+
 def a_date(value):
     try:
         return dt.date.fromisoformat(value.strip())
@@ -146,6 +160,7 @@ class Toolbox:
     """Runs tool calls against one workspace folder. `web` can be replaced with saved pages for repeatable tests."""
 
     def __init__(self, root, now=None, web=None, smart=False):
+        self.model = None  # set by the loop when tools may ask the model small questions
         self.smart = smart  # tools that do more of the thinking: hints on empty results, totals, printed values
         self.root = Path(root).resolve()
         self.state = self.root / ".lab"
@@ -204,7 +219,22 @@ class Toolbox:
 
     def read_file(self, path):
         text = self.existing(path).read_text("utf-8", "replace")
-        return text if len(text) <= 6000 else text[:6000] + f"\n[cut: this file has {len(text)} characters. Use search_files or run_python for the rest]"
+        return text if len(text) <= 6000 else text[:6000] + f"\n[cut: this file has {len(text)} characters. Use {'ask_file' if self.model else 'search_files or run_python'} for the rest]"
+
+    def ask_file(self, path, question):
+        if not self.model:
+            raise ToolError("Not available here. Use read_file.")
+        text = self.existing(path).read_text("utf-8", "replace")
+        ask = lambda prompt: self.model.chat([{"role": "user", "content": prompt}], think=False)["content"].strip()
+        found = []
+        for n, piece in enumerate(pieces(text), 1):
+            reply = ask(f"Part {n} of the file {path}:\n---\n{piece}\n---\nQuestion about the whole file: {question}\n\n"
+                        "Write down only what this part says that helps answer it, with exact names and numbers, in at most 5 short lines. If nothing here helps, reply NOTHING.")
+            if not reply.strip(" .*").upper().startswith("NOTHING"):
+                found.append(f"Part {n}: {reply[:900]}")
+        if not found:
+            return "No part of the file says anything about that."
+        return ask(f"Notes taken from the parts of one file, in order:\n" + "\n".join(found)[:14000] + f"\n\nUsing only these notes, answer: {question}")
 
     def write_file(self, path, content):
         p = self.inside(path)

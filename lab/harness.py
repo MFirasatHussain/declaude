@@ -16,6 +16,7 @@ class Config:
     guards: bool = False    # plain-code checks: repeated calls, and claims that no tool call backs up
     dates: bool = False     # show the coming days, so the model looks dates up instead of working them out
     smart: bool = False     # tools that give hints, totals and one search over everything
+    docs: bool = False      # a tool that reads long files piece by piece with extra model calls
     think: bool = False     # let the model reason before each step
     max_steps: int = 14
 
@@ -34,6 +35,7 @@ CONFIGS = {c.name: c for c in [
 ]}
 for extra in ("route", "check", "plan", "think"):
     CONFIGS["best+" + extra] = replace(CONFIGS["best"], name="best+" + extra, **{extra: True})
+CONFIGS["best+docs"] = replace(CONFIGS["best"], name="best+docs", docs=True)
 CONFIGS["best+json"] = replace(CONFIGS["best"], name="best+json", style="json")
 
 SYSTEM = """You are the user's personal assistant. You do things by calling tools.
@@ -104,8 +106,8 @@ def json_menu(names):
 
 def run(model, box, task, config, history=()):
     """Does one request. Returns the answer and how it went."""
-    names = [n for n in TOOLS if n != "search_mine" or config.smart]
-    box.smart = config.smart
+    names = [n for n in TOOLS if (n != "search_mine" or config.smart) and (n != "ask_file" or config.docs)]
+    box.smart, box.model = config.smart, model if config.docs else None
     info = {"stopped": "done", "groups": None, "plan": None, "pushes": 0}
     if config.route:
         info["groups"] = pick_groups(model, task)

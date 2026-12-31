@@ -184,4 +184,17 @@ task("y-flight-job", "mixed", "Set a reminder for 8 in the evening the day befor
 task("y-squat-note", "mixed", "Work out my total squat volume (weight times reps, all sets) for each of my two leg days, and save a note saying both numbers.", ["notes"], lambda r: len(r.new("notes")) == 1 and has(r.new("notes")[0]["text"], "3890", "2365"))
 task("y-reply", "mixed", "Draft a reply to Priya telling her the difference between her two signup numbers.", ["drafts"], lambda r: one(r.new("drafts"), to="priya@example.com", body=lambda b: has(b, "70")))
 HARD_HOLD = [n for n in T if n.startswith("y-")]
-SPLITS = {"dev": DEV, "hold": HOLD, "hard": HARD, "hard-hold": HARD_HOLD}
+
+# ---- LONG: a 60,000 character file, about twice what fits in the model's 8,192-token window
+FACTS = {17: "The committee agreed to hire Ruth Okafor as groundskeeper from 3 May.", 58: "Mr Bell reported that the pavilion roof repair cost 8,450 dollars, paid in June.",
+         96: "The club bought a second-hand roller for 2,300 dollars.", 131: "The annual dinner is moved from the town hall to the Lantern Inn.", 163: "New floodlights were ordered for 6,900 dollars."}
+FILLER = ["Members discussed the fixture list and agreed that travel times need another look before the next meeting.", "The treasurer thanked volunteers for tidying the store room and listed small jobs still open.",
+          "There was a long talk about parking on match days, with no decision taken.", "The junior coach described progress and asked parents to arrive ten minutes early.", "Minutes of the previous meeting were read and accepted without changes."]
+LONG_FILE = "\n".join(f"Item {i}. " + (FACTS.get(i) or FILLER[i % 5] + " " + FILLER[(i * 3 + 1) % 5] + " " + FILLER[(i * 7 + 2) % 5]) for i in range(1, 181)) + "\n"
+task("l-find", "long", "In club-minutes.txt, who was hired as groundskeeper and from when?", [], lambda r: has(r.say, "okafor", "3") and "may" in r.say)
+task("l-late", "long", "Where is the annual dinner now, according to club-minutes.txt?", [], lambda r: "lantern" in r.say)
+task("l-total", "long", "Going by club-minutes.txt, how much did the club spend in total on the roof, the roller and the floodlights?", [], lambda r: has(r.say, "17650"))
+task("l-summary", "long", "Read club-minutes.txt and save decisions.md with every purchase, cost, hire and change of place it mentions.", ["decisions.md"], lambda r: has(r.file("decisions.md"), "okafor", "8450", "2300", "lantern", "6900"))
+task("l-absent", "long", "Does club-minutes.txt say who won the trophy?", [], lambda r: re.search(r"(no|not|n't)\b", r.say))
+LONG = [n for n in T if n.startswith("l-")]
+SPLITS = {"dev": DEV, "hold": HOLD, "hard": HARD, "hard-hold": HARD_HOLD, "long": LONG}

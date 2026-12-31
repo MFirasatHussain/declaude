@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from lab.harness import CONFIGS, Config, coming_days, run
-from lab.tools import TOOLS, Toolbox, clean, schema, ToolError
+from lab.tools import TOOLS, Toolbox, clean, pieces, schema, ToolError
 
 
 class Fake:
@@ -74,6 +74,13 @@ class Lab(unittest.TestCase):
         self.assertEqual(self.box.run("run_python", {"code": "x = 2\nx * 3"})[0], "6")
         self.assertEqual(self.box.run("run_python", {"code": "print(5)"})[0], "5")
         self.assertFalse(self.box.run("add_event", {"title": "a", "date": "2026-01-08", "start": "09:00", "end": "10:00"})[1])
+
+    def test_long_files(self):
+        self.assertEqual("".join(pieces("ab\n" * 9000)), "ab\n" * 9000)
+        self.assertEqual("".join(pieces("x" * 20000)), "x" * 20000)
+        self.box.run("write_file", {"path": "a.txt", "content": "word\n" * 2000})
+        self.box.model = Fake("NOTHING", "It says 5.", "Five.")
+        self.assertEqual(self.box.run("ask_file", {"path": "a.txt", "question": "?"}), ("Five.", True))
 
     def test_coming_days(self):
         self.assertIn("2027-01-07 = Thursday, next Thursday, a week from today", coming_days(dt.datetime(2026, 12, 31, 9)))
