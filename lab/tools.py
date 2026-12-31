@@ -6,6 +6,7 @@ import ast
 import datetime as dt
 import html
 import json
+import os
 import re
 import subprocess
 import sys
@@ -233,15 +234,14 @@ class Toolbox:
         if self.web is not None:
             found = ranked(query, self.web, lambda p: p["title"] + " " + p["text"])[:4]
             return "\n\n".join(f"{p['title']}\n{p['url']}\n{p['text'][:120]}..." for p in found) or "No results." + (" If the user has or wrote this themselves, use search_mine instead." if self.smart else "")
-        page = fetch("https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": query}))
-        out = []
-        for m in re.finditer(r'class="result__a" href="([^"]+)"[^>]*>(.*?)</a>.*?class="result__snippet"[^>]*>(.*?)</a>', page, re.S):
-            link = urllib.parse.parse_qs(urllib.parse.urlparse(html.unescape(m[1])).query).get("uddg", [html.unescape(m[1])])[0]
-            if "duckduckgo.com/y.js" not in link:
-                out.append(f"{strip(m[2])}\n{link}\n{strip(m[3])}")
-        if not out:
-            raise ToolError("The search gave no results. Try different words.")
-        return "\n\n".join(out[:5])
+        key = os.environ.get("BRAVE_API_KEY")
+        if key:
+            data = json.loads(fetch("https://api.search.brave.com/res/v1/web/search?" + urllib.parse.urlencode({"q": query, "count": 5}), {"X-Subscription-Token": key, "Accept": "application/json"}))
+            found = [(r["title"], r["url"], strip(r.get("description", ""))) for r in data.get("web", {}).get("results", [])]
+        else:  # no key needed, but only covers Wikipedia
+            data = json.loads(fetch("https://en.wikipedia.org/w/api.php?" + urllib.parse.urlencode({"action": "query", "list": "search", "srsearch": query, "format": "json", "srlimit": 5})))
+            found = [(r["title"], "https://en.wikipedia.org/wiki/" + urllib.parse.quote(r["title"].replace(" ", "_")), strip(r["snippet"])) for r in data["query"]["search"]]
+        return "\n\n".join("\n".join(f) for f in found[:5]) or "No results. Try fewer words."
 
     def web_read(self, url):
         if self.web is not None:
@@ -378,8 +378,8 @@ class Toolbox:
         return "\n".join(rows) or f"Nothing logged under that name. Logged exercises: {', '.join(known)}"
 
 
-def fetch(url):
-    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (harness-lab)"})
+def fetch(url, headers=None):
+    request = urllib.request.Request(url, headers={"User-Agent": "harness-lab/0.1", **(headers or {})})
     with urllib.request.urlopen(request, timeout=15) as reply:
         return reply.read(2_000_000).decode(reply.headers.get_content_charset() or "utf-8", "replace")
 
