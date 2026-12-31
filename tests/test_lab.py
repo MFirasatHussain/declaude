@@ -126,6 +126,10 @@ class Lab(unittest.TestCase):
         self.assertIn("busy", self.box.run("add_event", {"title": "Call", "date": "friday", "start": "18:30", "end": "19:30"})[0])
         self.assertTrue(self.box.run("add_event", {"title": "Call", "date": "friday", "start": "18:30", "end": "19:30"})[1])
 
+    def test_next_week_means_next_week(self):
+        self.box.smart, self.box.request = True, "gym monday and friday of next week"
+        self.assertIn("Next week's Friday is 2027-01-08", self.box.run("add_event", {"title": "Gym", "date": "2027-01-01", "start": "18:00", "end": "19:00"})[0])
+
     def test_csv_helpers(self):
         self.box.run("write_file", {"path": "a.csv", "content": "item,amount\nx,2.50\ny,10\n"})
         self.assertEqual(self.box.run("run_python", {"code": "print(sum(r['amount'] for r in rows('a.csv')))"})[0], "12.5")

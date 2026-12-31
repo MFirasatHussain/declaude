@@ -243,7 +243,7 @@ def run(model, box, task, config, history=()):
     return answer, info
 
 
-CLAIMS = ("saved", "added", "created", "deleted", "removed", "scheduled", "drafted", "remembered", "updated", "changed", "i've set", "written")
+CLAIMS = ("saved", "added", "created", "deleted", "removed", "scheduled", "drafted", "remembered", "updated", "changed", "i've set", "i've booked", "i've moved", "i've blocked", "cancelled", "canceled", "rescheduled", "written")
 
 
 def unbacked(log, answer):

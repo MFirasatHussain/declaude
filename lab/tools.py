@@ -233,6 +233,7 @@ def rows(path):
     with guarded(path, newline="") as f: return [{k: number(v) for k, v in r.items()} for r in csv.DictReader(f)]
 def save_rows(path, data):
     data = list(data)
+    if not data or not all(isinstance(r, dict) for r in data): raise TypeError("save_rows needs a list of the dicts that rows() gives. Sort or filter those and pass them on whole")
     raw = {}
     for p in root.glob("**/*.csv"):
         with real(p, encoding="utf-8", newline="") as f:
@@ -277,6 +278,10 @@ class Toolbox:
         if day < self.now.date():
             later = next_year(day, self.now.date())
             raise ToolError(f"{day} is in the past. Today is {self.now:%A %Y-%m-%d}." + (f" Use {later} instead." if later else ""))
+        monday = self.now.date() + dt.timedelta(7 - self.now.weekday())
+        if "next week" in said and not monday <= day <= monday + dt.timedelta(6) and day not in self.warned:
+            self.warned.add(day)
+            raise ToolError(f"{day} is not in next week. Next week's {day:%A} is {monday + dt.timedelta(day.weekday())}.")
         named = {d for d in DAYS if re.search(rf"\b{d}s?\b", said)}
         if named and DAYS[day.weekday()] not in named and day not in self.warned and not re.search(r"\b(before|after|january|february|march|april|may|june|july|august|september|october|november|december|\d{4}-)\b|email|file", said):
             self.warned.add(day)
