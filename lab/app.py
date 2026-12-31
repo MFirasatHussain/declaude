@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from . import voice
+from .gmail import Gmail
 from .harness import CONFIGS, run
 from .ollama import Model
 from .tools import DAYS, Toolbox
@@ -74,6 +75,8 @@ def main():
     args = p.parse_args()
     model, config = Model(args.model), CONFIGS[args.config]
     box, text = Toolbox(args.workspace), " ".join(args.request)
+    if (mail := Gmail()).status() == "on" and box.root == ROOT / "workspace":
+        box.gmail = mail
     if not args.jobs and sys.stdin.isatty():
         box.confirm = confirm
     if args.jobs:

@@ -20,7 +20,9 @@ python -m lab.app --jobs               run scheduled tasks while this stays open
 ```
 
 It works in the `workspace` folder. It can't reach files outside it, and it never sends email: it only saves drafts.
-Mail, calendar and gym read JSON files in `workspace/.lab`. They aren't connected to live accounts.
+Calendar and gym read JSON files in `workspace/.lab`. They aren't connected to live accounts.
+Gmail can be connected, read-only: put a desktop app file from your own Google Cloud project at `private/google.json`, then press Connect Gmail in the Email tab. Google enforces the read-only part. Once a request has read real email, the web is off for the rest of it, so an email can't get private details sent out in a web address.
+Chats that quote your email are saved in `workspace/.lab`, on this computer only. Clear chat removes them.
 Load your own calendar or gym history from an export: `python -m lab.connect calendar.ics` or `python -m lab.connect workouts.csv`.
 Before it reads anything, the harness decides from your words alone which kinds of change are allowed. If the model wants another one, it asks you first.
 Web search covers Wikipedia. Set `BRAVE_API_KEY` for the whole web.
@@ -48,6 +50,7 @@ Scores are in `results`. Each technique is a switch in `lab/harness.py`, so it c
 - `lab/harness.py`: the loop and its switches
 - `lab/tools.py`: the tools
 - `lab/gui.py`, `lab/gui.html`: the app window; `lab/sample.py`: its sample data
+- `lab/gmail.py`: the Gmail connector
 - `lab/voice.py`: writes in your voice; rules in `private/voice.json`, or `voice.example.json`
 - `lab/tasks.py`, `lab/evals.py`: tasks, checks and scoring
 - `lab/pi_eval.py`: the same tasks through the Pi harness

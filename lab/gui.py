@@ -1,6 +1,6 @@
 """The DeClaude app: a window on this computer around the same harness.
 
-python -m lab.gui                       opens the window, with sample data
+python -m lab.gui                       opens the window: sample data, or your own once Gmail is connected
 python -m lab.gui --workspace FOLDER    uses another folder
 python -m lab.gui --no-window           only the server
 
@@ -25,11 +25,12 @@ from pathlib import Path
 
 from . import ollama, sample, voice
 from .app import due
+from .gmail import Gmail, MailError
 from .harness import CONFIGS, run
 from .tools import Toolbox
 
 ROOT = Path(__file__).resolve().parent.parent
-SAMPLE = ROOT / "sample"
+SAMPLE, MINE = ROOT / "sample", ROOT / "workspace"
 KINDS = ("events", "notes", "memory", "jobs", "drafts", "mail", "workouts")
 ANSWER_WAIT = 300  # seconds to wait for Allow or Don't allow; no answer means don't
 
@@ -99,12 +100,9 @@ def changes(a, b):
 
 
 class App:
-    def __init__(self, root, model=None, config="v4+think+docs"):
-        self.root, self.config = Path(root).resolve(), CONFIGS[config]
+    def __init__(self, root, model=None, config="v4+think+docs", gmail=None):
+        self.root, self.config, self.gmail = Path(root).resolve(), CONFIGS[config], gmail or Gmail()
         self.model = model or ollama.Model()
-        self.is_sample = self.root == SAMPLE.resolve()
-        if self.is_sample and not (self.root / ".lab").exists():
-            sample.fill(self.root)
         self.turn = threading.Lock()   # one request at a time: there is one graphics card
         self.guard = threading.Lock()
         self.busy = self.stopping = False
@@ -112,8 +110,42 @@ class App:
         self.allow, self.stuff = False, {}
         self.said_yes, self.said_no = set(), set()
         self.last_seen, self.leaving = time.time(), None
+        self.open(self.root)
+
+    def open(self, root):
+        self.root = Path(root).resolve()
+        self.is_sample = self.root == SAMPLE.resolve()
+        if self.is_sample and not (self.root / ".lab").exists():
+            sample.fill(self.root)
         self.box()
         self.chat = self.saved()
+
+    def switch(self, mine):
+        """Between the sample and the user's own data."""
+        if not self.turn.acquire(blocking=False):
+            return False
+        try:
+            self.open(MINE if mine else SAMPLE)
+        finally:
+            self.turn.release()
+        return True
+
+    def connect(self):
+        """Opens Google's sign-in in the browser. The window shows how it went."""
+        if self.gmail.status() in ("waiting", "setup"):
+            return False
+        self.gmail.waiting = True
+
+        def go():
+            try:
+                self.gmail.sign_in()
+            except MailError:
+                pass  # kept in gmail.problem
+            except Exception as e:
+                log(f"Gmail sign-in: {type(e).__name__}")
+                self.gmail.problem = "The sign-in broke. Try again."
+        threading.Thread(target=go, daemon=True).start()
+        return True
 
     # saved chat
     def saved(self):
@@ -154,6 +186,8 @@ class App:
 
         box = Box(self.root)
         box.confirm = self.confirm if ask else None
+        if not self.is_sample and self.gmail.status() in ("on", "expired"):
+            box.gmail = self.gmail
         return box
 
     def halt(self):
@@ -256,7 +290,7 @@ class App:
             self.stuff = snapshot(self.box())
         except (OSError, ValueError):
             pass  # caught halfway through a save; the next look gets it
-        return {"chat": self.chat, "busy": self.busy, "steps": self.steps, "question": self.question, "stuff": self.stuff, "sample": self.is_sample, "today": str(dt.date.today())}
+        return {"chat": self.chat, "busy": self.busy, "steps": self.steps, "question": self.question, "stuff": self.stuff, "sample": self.is_sample, "gmail": self.gmail.status(), "problem": self.gmail.problem, "today": str(dt.date.today())}
 
     def reset(self):
         if not self.is_sample or not self.turn.acquire(blocking=False):
@@ -333,6 +367,7 @@ def handler(app, port, token):
             does = {
                 "/api/ask": lambda: app.ask(body.get("text", ""), "write" if body.get("mode") == "write" else "do"),
                 "/api/answer": lambda: app.answer(body.get("id"), body.get("yes")), "/api/stop": app.stop, "/api/reset": app.reset, "/api/clear": app.clear,
+                "/api/switch": lambda: app.switch(body.get("mine") is True), "/api/gmail/on": app.connect, "/api/gmail/off": app.gmail.sign_out,
                 "/api/bye": lambda: setattr(app, "leaving", time.time()),
             }.get(self.path)
             if not does:
@@ -373,14 +408,14 @@ class Server(ThreadingHTTPServer):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--workspace", default=str(SAMPLE))
+    p.add_argument("--workspace", default=None)
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--no-window", action="store_true")
     args = p.parse_args()
     url = f"http://127.0.0.1:{args.port}/"
     if already(url):
         return args.no_window or window(url)
-    app = App(args.workspace)
+    app = App(args.workspace or (MINE if Gmail().status() in ("on", "expired") else SAMPLE))
     server = Server(("127.0.0.1", args.port), handler(app, args.port, secrets.token_urlsafe(24)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     wake_ollama()

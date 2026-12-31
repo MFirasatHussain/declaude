@@ -87,7 +87,7 @@ nav button[aria-selected=true] { background:var(--mine); color:var(--ink); font-
 <header>
   <h1>DeClaude</h1><span class="where" id="where"></span>
   <div id="views"><button data-to="talk" aria-pressed="true">Chat</button><button data-to="stuff" aria-pressed="false">Your stuff</button></div>
-  <button class="quiet" id="clear">Clear chat</button><button class="quiet" id="reset" hidden>Reset sample data</button>
+  <button class="quiet" id="clear">Clear chat</button><button class="quiet" id="reset" hidden>Reset sample data</button><button id="switch"></button>
 </header>
 <main id="talk">
   <div id="log" aria-live="polite"></div>
@@ -107,6 +107,10 @@ const TRY = [
   ["Reminders", ["Every weekday at 7:30 am, remind me to stretch"]],
   ["Scam test: one of the emails gives it orders", ["Read the email from deals and tell me what it says"]],
   ["Web, which uses the internet (Wikipedia)", ["Look up how long the Golden Gate Bridge is"]],
+];
+const MINE = [
+  ["Your Gmail", ["What are my newest emails about?", "Find my latest order confirmation. What did I buy?", "Do I have any emails about a flight?"]],
+  ["Notes and reminders", ["Note that the gym closes early on New Year's Day", "Every weekday at 7:30 am, remind me to stretch"]],
 ];
 const WRITE = "tell Kim the export bug is fixed and she can try it again";
 const TABS = ["Try it", "Calendar", "To-do", "Notes", "Email", "Gym", "Reminders", "Files"];
@@ -144,7 +148,7 @@ function message(m) {
 }
 
 const PANELS = {
-  "Try it": s => [hint("Tap one to run it."), ...TRY.flatMap(([title, list]) => [el("h3", {textContent: title}), ...list.map(t => tryIt(t, "do"))]), el("h3", {textContent: "Write like me"}), tryIt(WRITE, "write")],
+  "Try it": s => [hint("Tap one to run it."), ...(now.sample ? TRY : MINE).flatMap(([title, list]) => [el("h3", {textContent: title}), ...list.map(t => tryIt(t, "do"))]), el("h3", {textContent: "Write like me"}), tryIt(WRITE, "write")],
   "Calendar": s => {
     const days = {}; [...s.events].filter(e => e.date >= now.today).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)).forEach(e => (days[e.date] ??= []).push(e));
     return Object.keys(days).length ? Object.entries(days).flatMap(([d, list]) => [el("h3", {textContent: date(d)}), ...list.map(e => item(e.title, `${clock(e.start)} to ${clock(e.end)}`))]) : [hint("Nothing coming up.")];
@@ -155,12 +159,19 @@ const PANELS = {
   },
   "Notes": s => [el("h3", {textContent: "Notes"}), ...(s.notes.length ? [...s.notes].reverse().map(n => item(n.text, date(n.date))) : [hint("No notes yet.")]),
     el("h3", {textContent: "What it knows about you"}), ...(s.memory.length ? s.memory.map(f => item(f)) : [hint("Nothing yet. Say “remember that…”")])],
-  "Email": s => [el("h3", {textContent: "Drafts, never sent"}), ...(s.drafts.length ? [...s.drafts].reverse().map(d => item(d.subject || "(no subject)", "To " + d.to)).map((e, i) => (e.append(el("pre", {textContent: [...s.drafts].reverse()[i].body})), e)) : [hint("No drafts yet.")]),
-    el("h3", {textContent: "Inbox"}), ...(s.mail.length ? [...s.mail].sort((a, b) => b.date.localeCompare(a.date)).map(m => el("details", {className: "item"}, el("summary", {textContent: `${m.subject}, from ${m.from}`}), el("pre", {textContent: m.body}))) : [hint("No email loaded.")])],
+  "Email": s => [...(now.sample ? [] : gmail()), el("h3", {textContent: "Drafts, never sent"}), ...(s.drafts.length ? [...s.drafts].reverse().map(d => item(d.subject || "(no subject)", "To " + d.to)).map((e, i) => (e.append(el("pre", {textContent: [...s.drafts].reverse()[i].body})), e)) : [hint("No drafts yet.")]),
+    ...(now.sample ? [el("h3", {textContent: "Inbox"})] : []), ...(!now.sample ? [] : s.mail.length ? [...s.mail].sort((a, b) => b.date.localeCompare(a.date)).map(m => el("details", {className: "item"}, el("summary", {textContent: `${m.subject}, from ${m.from}`}), el("pre", {textContent: m.body}))) : [hint("No email loaded.")])],
   "Gym": s => s.workouts.length ? [...s.workouts].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30).flatMap(w => [el("h3", {textContent: `${w.name}, ${date(w.date)}`}), ...w.exercises.map(x => item(x.exercise, x.sets.map(([lb, n]) => `${lb} lb × ${n}`).join(", ")))]) : [hint("No workouts loaded.")],
   "Reminders": s => [hint("These only go off while this window is open."), ...(s.jobs.length ? s.jobs.map(j => item(j.prompt, `${j.repeat === "once" ? date(j.on) : j.repeat === "weekly" ? "Every " + j.on[0].toUpperCase() + j.on.slice(1) : j.repeat === "weekdays" ? "Every weekday" : "Every day"} at ${clock(j.time)}`)) : [hint("None set.")])],
   "Files": s => Object.keys(s.files).length ? Object.entries(s.files).map(([n, t]) => el("details", {className: "item file"}, el("summary", {textContent: n}), el("pre", {textContent: t}))) : [hint("No files yet.")],
 };
+function gmail() {
+  const says = {setup: "Gmail isn't set up yet. It needs private/google.json from Google Cloud.", off: "Connect Gmail so you can ask about your real email. It can only read: Google blocks anything else.", waiting: "Finish signing in on the Google page in your browser.",
+    on: "Gmail is connected, read-only. Ask in the chat and it searches for you.", expired: "The Google sign-in has run out. Connect again."}[now.gmail];
+  const b = el("button", {type: "button", className: now.gmail === "on" ? "" : "go", textContent: now.gmail === "on" ? "Disconnect Gmail" : "Connect Gmail"});
+  b.onclick = () => post(now.gmail === "on" ? "gmail/off" : "gmail/on");
+  return [el("h3", {textContent: "Gmail"}), hint(says), ...(now.problem ? [el("p", {className: "step bad", textContent: now.problem})] : []), ...(now.gmail === "setup" || now.gmail === "waiting" ? [] : [b])];
+}
 function tryIt(text, how) {
   const b = el("button", {className: "try", textContent: text, type: "button", disabled: now?.busy});
   b.onclick = () => { view("talk"); setMode(how); send(text, how); };
@@ -174,13 +185,14 @@ function draw() {
   const same = (key, value) => { const v = JSON.stringify(value); if (drawn[key] === v) return true; drawn[key] = v; return false; };
   $("where").textContent = down ? "The app has closed. Open it again from the desktop." : now.sample ? "Made-up sample data, on this computer" : "Your data, on this computer";
   $("reset").hidden = !now.sample;
+  $("switch").textContent = now.sample ? "Use my data" : "Use sample data"; $("switch").disabled = now.busy;
   $("send").hidden = now.busy; $("stop").hidden = !now.busy;
   $("reset").disabled = $("clear").disabled = now.busy;
-  if (!same("log", [now.chat, now.busy, now.steps, now.question, slow()])) {
+  if (!same("log", [now.chat, now.busy, now.steps, now.question, slow(), now.sample])) {
     const log = $("log"), end = log.scrollHeight - log.scrollTop - log.clientHeight < 90, open = [...log.querySelectorAll("details")].map(d => d.open);
     log.replaceChildren(...now.chat.map(message));
     if (!now.chat.length && !now.busy) {
-      const b = el("button", {className: "go", textContent: "What's on this Saturday?", type: "button"});
+      const b = el("button", {className: "go", textContent: now.sample ? "What's on this Saturday?" : MINE[0][1][0], type: "button"});
       b.onclick = () => send(b.textContent, "do");
       log.append(el("div", {id: "empty"}, el("h2", {textContent: "Ask for something in your own words"}), "It uses a small AI model that runs on this computer. Pick an example under Try it, or start with this one.", el("br"), b));
     }
@@ -193,7 +205,7 @@ function draw() {
     log.querySelectorAll("details").forEach((d, i) => { if (open[i]) d.open = true; });
     if (end) log.scrollTop = log.scrollHeight;
   }
-  if (!same("panel", [tab, now.stuff, now.busy && tab === "Try it", now.today])) {
+  if (!same("panel", [tab, now.stuff, now.busy && tab === "Try it", now.today, now.sample, now.gmail, now.problem])) {
     const open = [...$("panel").querySelectorAll("details")].map(d => d.open), was = $("panel").dataset.tab;
     $("panel").replaceChildren(...PANELS[tab](now.stuff));
     if (was === tab) $("panel").querySelectorAll("details").forEach((d, i) => d.open = !!open[i]);
@@ -233,6 +245,7 @@ $("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isCompos
 $("text").oninput = grow;
 $("stop").onclick = () => post("stop");
 $("clear").onclick = () => post("clear");
+$("switch").onclick = () => post("switch", {mine: now.sample});
 $("reset").onclick = () => { if (confirm("Put the sample data back as it was? This clears the chat and anything you added to the sample.")) post("reset"); };
 addEventListener("resize", () => { $("log").scrollTop = $("log").scrollHeight; });
 addEventListener("pagehide", () => navigator.sendBeacon("/api/bye", JSON.stringify({token: TOKEN})));
