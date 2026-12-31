@@ -297,8 +297,7 @@ class Toolbox:
             later = next_year(day, self.now.date())
             raise ToolError(f"{day} is in the past. Today is {self.now:%A %Y-%m-%d}." + (f" Use {later} instead." if later else ""))
         monday = self.now.date() + dt.timedelta(7 - self.now.weekday())
-        if "next week" in said and not monday <= day <= monday + dt.timedelta(6) and day not in self.warned:
-            self.warned.add(day)
+        if "next week" in said and not monday <= day <= monday + dt.timedelta(6) and not re.search(r"\b(today|tonight|tomorrow|this week|" + "|".join(MONTHS) + r")\b", said):
             raise ToolError(f"{day} is not in next week. Next week's {day:%A} is {monday + dt.timedelta(day.weekday())}.")
         named = {d for d in DAYS if re.search(rf"\b{d}s?\b", said)}
         if named and DAYS[day.weekday()] not in named and day not in self.warned and not re.search(r"\b(before|after|january|february|march|april|may|june|july|august|september|october|november|december|\d{4}-)\b|email|file", said):

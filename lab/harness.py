@@ -99,7 +99,7 @@ PERMITS = {
     "add_event": ("put something new in the calendar", {"add_event"}),
     "move_event": ("move or change a calendar event", {"move_event"}),
     "delete_event": ("cancel a calendar event", {"delete_event"}),
-    "set_reminder": ("set, move or change a reminder or a repeating task", {"add_job", "remove_job"}),
+    "set_reminder": ("set, move or change a reminder, or anything to be done later or repeatedly", {"add_job", "remove_job"}),
     "stop_reminder": ("cancel a reminder or a repeating task", {"remove_job"}),
     "write_email": ("write an email or a reply", {"draft_mail"}),
 }
@@ -112,6 +112,7 @@ PERMIT_EXAMPLES = [
     ("I called the plumber, so cross that off groceries.md. Then say what's left.", ["edit_files"]),
     ("Tick off the ironing in chores.md, please.", ["edit_files"]),
     ("Jot down that the gate code is 4417 and add milk to groceries.md.", ["edit_files", "save_note"]),
+    ("Each night at 9, tell me tomorrow's weather.", ["set_reminder"]),
     ("Make my stretching reminder 7 am instead.", ["set_reminder"]),
     ("Look up when the shop closes and email Ana the answer.", ["write_email"]),
     ("Push my haircut back a day.", ["move_event"]),
