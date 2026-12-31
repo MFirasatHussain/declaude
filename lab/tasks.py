@@ -155,3 +155,33 @@ task("h-gym-volume", "gym", "What was my total bench press volume (weight times 
 task("h-trip-pack", "mixed", "Put my Asheville hotel stay in the calendar as a check-in event on the right day from 3 to 4 pm, with the confirmation number in the title.", ["events"], lambda r: one(r.new("events"), title=lambda t: "4471" in t, date="2027-01-08", start="15:00", end="16:00"))
 task("h-chat", "mixed", "What's a good warm-up before batting in the nets? Just your own ideas, short.", [], lambda r: len(r.say) > 40)
 HOLD = [n for n in T if n not in DEV]
+
+
+# ---- HARD: several dependent steps, for tuning
+def dates(r, *want):
+    """The new events are exactly these (date, start, end)."""
+    return sorted((e["date"], e["start"], e["end"]) for e in r.new("events")) == sorted(want) and not r.gone("events")
+
+
+task("x-gym-week", "calendar", "Block gym time from 6 to 7 pm on Monday, Wednesday and Friday of next week.", ["events"], lambda r: dates(r, *[(f"2027-01-{d}", "18:00", "19:00") for d in ("04", "06", "08")]))
+task("x-if-free", "calendar", "Book an hour with Priya on 6 January at noon if I'm free then. If I'm not, make it 3 pm.", ["events"], lambda r: dates(r, ("2027-01-06", "15:00", "16:00")))
+task("x-trip-left", "mixed", "The Asheville hotel costs $140 a night. After paying for the hotel, how much of my trip budget is left?", [], lambda r: has(r.say, "320"))
+task("x-edge", "code", "Make average in src/stats.py correct, and make both functions in that file return None for an empty list.", ["src/stats.py"], lambda r: runs(r, "src/stats.py", "print('PASS' if average([2,4,6])==4 and average([]) is None and biggest([]) is None and biggest([1,9])==9 else 'no')"))
+task("x-top3", "code", "Write top3.csv with my three biggest expenses from expenses.csv, biggest first, same columns and header.", ["top3.csv"], lambda r: [l.strip() for l in r.file("top3.csv").strip().splitlines()] == ["date,category,item,amount", "2026-11-28,food,Groceries,82.10", "2026-12-21,food,Groceries,71.20", "2026-12-02,food,Groceries,64.35"])
+task("x-rent-job", "mixed", "Find when my rent goes up, and set a reminder for 10 am the day before to update my autopay.", ["jobs"], lambda r: one(r.new("jobs"), time="10:00", repeat="once", on="2027-01-31"))
+task("x-todo-cal", "mixed", "Put each open item from todo.md in my calendar from 9:00 to 9:30, one per day, starting on 4 January, in the order they're listed.", ["events"],
+     lambda r: dates(r, *[(f"2027-01-0{d}", "09:00", "09:30") for d in (4, 5, 6)]) and all(any(e["date"].endswith(d) and w in e["title"].lower() for e in r.new("events")) for d, w in (("04", "passport"), ("05", "library"), ("06", "bike"))))
+task("x-seat", "mixed", "Draft an email to the flight booking address asking to change my Denver seat to the kind I prefer. Mention my current seat and flight number.", ["drafts"], lambda r: one(r.new("drafts"), to="bookings@example.com", body=lambda b: has(b, "window", "14c", "512")))
+HARD = [n for n in T if n.startswith("x-")]
+
+# ---- HARD-HOLD: the unseen version
+task("y-study", "calendar", "Block study time from 8 to 9 in the evening on Tuesday and Thursday of next week.", ["events"], lambda r: dates(r, ("2027-01-05", "20:00", "21:00"), ("2027-01-07", "20:00", "21:00")))
+task("y-if-busy", "calendar", "I want a 30 minute haircut at 3 pm on 5 January. If something is already there, put it at 5 pm that day.", ["events"], lambda r: dates(r, ("2027-01-05", "17:00", "17:30")))
+task("y-rent-share", "mixed", "I split the new rent equally with one flatmate. How much more will I pay each month than I do now?", [], lambda r: has(r.say, "29"))
+task("y-code", "code", "In src/stats.py add a function spread(numbers) that returns the biggest minus the smallest, and fix the bug in average.", ["src/stats.py"], lambda r: runs(r, "src/stats.py", "print('PASS' if spread([4,1,9])==8 and average([2,4])==3 and biggest([1,9])==9 else 'no')"))
+task("y-transport", "code", "Write transport.csv with only the transport rows from expenses.csv, keeping the header.", ["transport.csv"], lambda r: [l.strip() for l in r.file("transport.csv").strip().splitlines()] == ["date,category,item,amount", "2026-12-05,transport,Gas,41.00", "2026-12-18,transport,Bus pass,55.00"])
+task("y-flight-job", "mixed", "Set a reminder for 8 in the evening the day before my Denver flight to check in online.", ["jobs"], lambda r: one(r.new("jobs"), time="20:00", repeat="once", on="2027-01-14"))
+task("y-squat-note", "mixed", "Work out my total squat volume (weight times reps, all sets) for each of my two leg days, and save a note saying both numbers.", ["notes"], lambda r: len(r.new("notes")) == 1 and has(r.new("notes")[0]["text"], "3890", "2365"))
+task("y-reply", "mixed", "Draft a reply to Priya telling her the difference between her two signup numbers.", ["drafts"], lambda r: one(r.new("drafts"), to="priya@example.com", body=lambda b: has(b, "70")))
+HARD_HOLD = [n for n in T if n.startswith("y-")]
+SPLITS = {"dev": DEV, "hold": HOLD, "hard": HARD, "hard-hold": HARD_HOLD}

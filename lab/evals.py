@@ -76,7 +76,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--model", default="qwen3.5:4b")
     p.add_argument("--configs", default="native")
-    p.add_argument("--split", default="dev", choices=["dev", "hold"])
+    p.add_argument("--split", default="dev", choices=list(tasks.SPLITS))
     p.add_argument("--tasks", default="")
     p.add_argument("--repeat", type=int, default=1)
     p.add_argument("--first-seed", type=int, default=0)
@@ -84,7 +84,7 @@ def main():
     p.add_argument("--temperature", type=float, default=0.3)
     p.add_argument("--out", required=True)
     args = p.parse_args()
-    names = args.tasks.split(",") if args.tasks else tasks.DEV if args.split == "dev" else tasks.HOLD
+    names = args.tasks.split(",") if args.tasks else tasks.SPLITS[args.split]
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "runs.jsonl", "a", encoding="utf-8") as f:
