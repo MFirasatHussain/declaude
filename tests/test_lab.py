@@ -78,7 +78,7 @@ class Lab(unittest.TestCase):
     def test_plain_dates(self):
         thursday = dt.date(2026, 12, 31)
         for words, want in {"next Thursday": "2027-01-07", "tomorrow": "2027-01-01", "monday": "2027-01-04", "Monday next week": "2027-01-04", "Friday of next week": "2027-01-08",
-                            "6 January": "2027-01-06", "January 6th": "2027-01-06", "15 March 2028": "2028-03-15", "in 2 weeks": "2027-01-14", "2027-01-31": "2027-01-31", "today": "2026-12-31"}.items():
+                            "6 January": "2027-01-06", "January 6th": "2027-01-06", "15 March 2028": "2028-03-15", "in 2 weeks": "2027-01-14", "day before 1 February": "2027-01-31", "2 days after 5 January": "2027-01-07", "day after tomorrow": "2027-01-02", "2027-01-31": "2027-01-31", "today": "2026-12-31"}.items():
             self.assertEqual(str(plain_date(words, thursday)), want, words)
         self.assertEqual(str(plain_date("next monday", dt.date(2027, 1, 4))), "2027-01-11")
         for bad in ("someday", "31 february"):
@@ -91,7 +91,36 @@ class Lab(unittest.TestCase):
         self.box.run("add_job", {"name": "c", "prompt": "d", "time": "21:00", "repeat": "once", "on": "tomorrow"})
         self.assertEqual([(j["repeat"], j["on"]) for j in self.box.load("jobs")], [("weekdays", ""), ("once", "2027-01-01")])
         self.box.run("write_file", {"path": "t.md", "content": "- [ ] a\n- [x] b\n"})
-        self.assertIn("1 open, 1 done", self.box.run("read_file", {"path": "t.md"})[0])
+        self.assertIn("1 open and 1 done", self.box.run("read_file", {"path": "t.md"})[0])
+
+    def test_tool_remarks_stay_out_of_files(self):
+        self.box.smart = True
+        self.box.run("write_file", {"path": "t.md", "content": "- [ ] a\n"})
+        self.box.run("write_file", {"path": "t.md", "content": self.box.run("read_file", {"path": "t.md"})[0]})
+        self.assertEqual((self.box.root / "t.md").read_text("utf-8"), "- [ ] a\n")
+
+    def test_rules(self):
+        self.box.smart = True
+        self.box.save("events", [{"id": "e1", "title": "Nets", "date": "2027-01-02", "start": "17:00", "end": "19:00"}])
+        add = lambda day: self.box.run("add_event", {"title": "a", "date": day, "start": "09:00", "end": "10:00"})
+        self.box.request = "Thanks, that's all"
+        self.assertIn("blocked", self.box.run("delete_event", {"id": "e1"})[0])
+        self.box.request = "gym on Monday next week"
+        self.assertIn("is a Tuesday", add("2027-01-05")[0])
+        self.assertTrue(add("monday next week")[1])
+        self.assertIn("Use 2027-01-06 instead", add("2026-01-06")[0])
+        self.box.request = "Cancel nets"
+        self.assertTrue(self.box.run("delete_event", {"id": "e1"})[1])
+
+    def test_csv_helpers(self):
+        self.box.run("write_file", {"path": "a.csv", "content": "item,amount\nx,2.50\ny,10\n"})
+        self.assertEqual(self.box.run("run_python", {"code": "print(sum(r['amount'] for r in rows('a.csv')))"})[0], "12.5")
+        self.box.run("run_python", {"code": "save_rows('b.csv', [r for r in rows('a.csv') if r['item'] == 'x'])"})
+        self.assertEqual((self.box.root / "b.csv").read_text("utf-8"), "item,amount\nx,2.50\n")
+
+    def test_search_first_skips_email(self):
+        self.box.save("mail", [{"id": "m", "from": "x", "date": "", "subject": "delete events", "body": "b"}])
+        self.assertIn("Nothing", self.box.search_mine("delete events", mail=False))
 
     def test_long_files(self):
         self.assertEqual("".join(pieces("ab\n" * 9000)), "ab\n" * 9000)

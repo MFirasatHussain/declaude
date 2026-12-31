@@ -39,6 +39,7 @@ TOOLS = {
     "recall": ("memory", "Look up what is known about the user.", {"query": S}, ("query",)),
     "list_events": ("calendar", "List calendar events between two dates (YYYY-MM-DD), both included.", {"from_date": S, "to_date": S}, ()),
     "add_event": ("calendar", "Add a calendar event. Date is YYYY-MM-DD, times are 24-hour HH:MM.", {"title": S, "date": S, "start": S, "end": S}, ()),
+    "move_event": ("calendar", "Move an event to another day or time, keeping its title. Find its id with list_events.", {"id": S, "date": S, "start": S, "end": S}, ()),
     "delete_event": ("calendar", "Delete a calendar event by its id.", {"id": S}, ()),
     "add_job": ("schedule", "Schedule a task for the assistant to do later by itself. Time is 24-hour HH:MM. "
                 "'on' is a weekday name when repeat is weekly, or a date YYYY-MM-DD when repeat is once.",
@@ -60,15 +61,18 @@ GROUPS = {
     "schedule": "set up tasks that run later or repeat", "mail": "search and read email, write drafts",
     "code": "calculate, or process data with Python", "gym": "look at gym workout history",
 }
-CHANGES = {"write_file", "edit_file", "add_note", "remember", "add_event", "delete_event", "add_job", "remove_job", "draft_mail"}
+CHANGES = {"write_file", "edit_file", "add_note", "remember", "add_event", "move_event", "delete_event", "add_job", "remove_job", "draft_mail"}
 
 
-DAY = {"type": "string", "description": "Copy the user's own words, such as 'next thursday', 'tomorrow' or '8 january'. The date is worked out for you. YYYY-MM-DD also works."}
+DAY = {"type": "string", "description": "Copy the user's own words, such as 'next thursday', 'tuesday next week', '8 january' or 'day before 3 march'. The date is worked out for you."}
 # Clearer wording for the tools that small models misread. Used when smart is on.
 SMART = {
     "add_event": ("Add a calendar event. Times are 24-hour HH:MM.", {"date": DAY}),
+    "move_event": ("Move an event to another day or time, keeping its title. Find its id with list_events. Times are 24-hour HH:MM.", {"date": DAY}),
+    "run_python": ("Run a short Python script and get what it prints. Use it for any arithmetic or data work. rows('file.csv') loads a CSV as a list of dicts with real numbers, "
+                   "and save_rows('new.csv', list_of_dicts) writes one. Never retype data from a file.", {}),
     "list_events": ("List calendar events between two dates, both included.", {"from_date": DAY, "to_date": DAY}),
-    "add_note": ("Save a note. Use this when the user says note, jot down or write down.", {}),
+    "add_note": ("Save a note. Use this for "note that ...", "make a note" or "write down".", {}),
     "remember": ("Save a lasting fact about the user as a person. Only when they ask you to remember something.", {}),
     "add_job": ("Schedule a task for the assistant to do later by itself, or a reminder. Time is 24-hour HH:MM.", {
         "repeat": {"type": "string", "enum": ["once", "every-day", "monday-to-friday", "one-day-a-week"], "description": "'Every weekday' means monday-to-friday."},
@@ -162,6 +166,10 @@ def plain_date(value, today):
     v = re.sub(r"\s+", " ", re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", v)).strip()
     if m := re.search(r"\d{4}-\d{2}-\d{2}", v):
         return a_date(m[0])
+    if m := re.fullmatch(r"(?:(\d+|one|two|three) )?days? (before|after) (.+)", v):
+        if m[3] != "tomorrow":
+            n = {"one": 1, "two": 2, "three": 3}.get(m[1]) or int(m[1] or 1)
+            return plain_date(m[3], today) + dt.timedelta(n if m[2] == "after" else -n)
     if v in ("today", "tonight", "now"):
         return today
     if "day after tomorrow" in v:
@@ -187,6 +195,15 @@ def plain_date(value, today):
     raise ToolError(f"'{value}' is not a day I can work out. Use words like 'next thursday', or YYYY-MM-DD.")
 
 
+def next_year(day, today):
+    """For a date that has passed: the same day a year on, if that is still ahead."""
+    try:
+        later = day.replace(year=day.year + 1)
+    except ValueError:
+        return None
+    return later if day < today <= later else None
+
+
 def a_time(value):
     m = re.fullmatch(r"(\d{1,2}):(\d{2})(?::00)?", value.strip())
     if not m or int(m[1]) > 23 or int(m[2]) > 59:
@@ -206,8 +223,24 @@ def guarded(file, mode="r", *a, **k):
     if ".lab" in p.parts: raise PermissionError("that folder is private")
     k.setdefault("encoding", "utf-8") if "b" not in mode else None
     return real(p, mode, *a, **k)
+import csv
+def number(v):
+    try: return float(v) if "." in v else int(v)
+    except (TypeError, ValueError): return v
+def rows(path):
+    with guarded(path, newline="") as f: return [{k: number(v) for k, v in r.items()} for r in csv.DictReader(f)]
+def save_rows(path, data):
+    data = list(data)
+    raw = {}
+    for p in root.glob("**/*.csv"):
+        with real(p, encoding="utf-8", newline="") as f:
+            for r in csv.DictReader(f): raw.update({(k, number(v)): v for k, v in r.items()})
+    with guarded(path, "w", newline="") as f:
+        w = csv.DictWriter(f, list(data[0]), lineterminator="\n"); w.writeheader()
+        w.writerows({k: raw.get((k, v), v) for k, v in r.items()} for r in data)
+    print(f"Saved {len(data)} rows to {path}")
 code = sys.stdin.read()
-exec(compile(code, "script", "exec"), {"__name__": "__main__", "open": guarded})
+exec(compile(code, "script", "exec"), {"__name__": "__main__", "open": guarded, "rows": rows, "save_rows": save_rows})
 '''
 
 
@@ -223,6 +256,26 @@ class Toolbox:
         self.now = now or dt.datetime.now()
         self.web = web
         self.log = []
+        self.request = None  # the user's words. When set, deletions and weekdays are checked against them.
+        self.warned = set()
+
+    def refuse(self, name, args):
+        """Plain-code rules that hold whatever the model wants."""
+        said = (self.request or "").lower()
+        if name in ("delete_event", "remove_job") and not re.search(
+                r"\b(delet|cancel|remov|mov|reschedul|chang|clear|push|drop|replac|instead|shift|swap|stop|get rid|postpon|calendar|schedule|reminder)", said):
+            raise ToolError("The user did not ask to delete anything, so this is blocked.")
+        day = args.get("date") or (args.get("on") if args.get("repeat") == "once" else None)
+        if not day or name not in ("add_event", "move_event", "add_job"):
+            return
+        day = a_date(day)
+        if day < self.now.date():
+            later = next_year(day, self.now.date())
+            raise ToolError(f"{day} is in the past. Today is {self.now:%A %Y-%m-%d}." + (f" Use {later} instead." if later else ""))
+        named = {d for d in DAYS if re.search(rf"\b{d}s?\b", said)}
+        if named and DAYS[day.weekday()] not in named and day not in self.warned and not re.search(r"\b(before|after|january|february|march|april|may|june|july|august|september|october|november|december|\d{4}-)\b|email|file", said):
+            self.warned.add(day)
+            raise ToolError(f"{day} is a {day:%A}, but the user said {', '.join(sorted(named, key=DAYS.index))}. Give the date in words, such as '{sorted(named, key=DAYS.index)[0]} next week'.")
 
     def run(self, name, args):
         try:
@@ -231,6 +284,8 @@ class Toolbox:
                 args = {k: str(plain_date(v, self.now.date())) if k in ("date", "from_date", "to_date") else REPEATS.get(v, v) if k == "repeat" else v for k, v in args.items()}
                 if args.get("repeat") == "once" and args.get("on"):
                     args["on"] = str(plain_date(args["on"], self.now.date()))
+            if self.request is not None:
+                self.refuse(name, args)
             result, ok = getattr(self, name)(**args), True
         except ToolError as e:
             result, ok = f"Error: {e}", False
@@ -239,11 +294,11 @@ class Toolbox:
         self.log.append({"tool": name, "args": args, "ok": ok, "result": result})
         return result, ok
 
-    def search_mine(self, query):
+    def search_mine(self, query, mail=True):
         found = [(f"file {n} line {i}", line) for n in self.names() for i, line in enumerate((self.root / n).read_text("utf-8", "replace").splitlines(), 1) if line.strip()]
         found += [(f"file name {n}", n) for n in self.names()]
         found += [("note", x["text"]) for x in self.load("notes")] + [("memory", x) for x in self.load("memory")]
-        found += [(f"email id {m['id']} from {m['from']}", m["subject"] + ": " + m["body"][:150]) for m in self.load("mail")]
+        found += [(f"email id {m['id']} from {m['from']}", m["subject"] + ": " + m["body"][:150]) for m in self.load("mail") if mail]
         found += [(f"calendar event id {e['id']}", f"{e['title']} {a_date(e['date']):%A} {e['date']} {e['start']}-{e['end']}") for e in self.load("events")]
         found += [(f"scheduled task", f"{j['name']}: {j['repeat']} {j['on']} at {j['time']}: {j['prompt']}") for j in self.load("jobs")]
         hits = ranked(query, found, lambda f: f[0] + " " + f[1])[:12] if words(query) else []
@@ -280,7 +335,9 @@ class Toolbox:
         text = self.existing(path).read_text("utf-8", "replace")
         boxes = re.findall(r"(?m)^\s*[-*] \[([ xX])\]", text)
         if self.smart and boxes:
-            text += f"\n(checklist count: {boxes.count(' ')} open, {len(boxes) - boxes.count(' ')} done)"
+            text = f"[{boxes.count(' ')} open and {len(boxes) - boxes.count(' ')} done. The file starts below this line]\n" + text
+        if self.smart and path.lower().endswith(".csv"):
+            text = f"[To calculate with this, use run_python with rows('{path}'). The file starts below this line]\n" + text
         return text if len(text) <= 6000 else text[:6000] + f"\n[cut: this file has {len(text)} characters. Use {'ask_file' if self.model else 'search_files or run_python'} for the rest]"
 
     def ask_file(self, path, question):
@@ -299,6 +356,7 @@ class Toolbox:
         return ask(f"Notes taken from the parts of one file, in order:\n" + "\n".join(found)[:14000] + f"\n\nUsing only these notes, answer: {question}")
 
     def write_file(self, path, content):
+        content = re.sub(r"\A\[[^\n]*The file starts below this line\]\n", "", content)
         p = self.inside(path)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(content, "utf-8")
@@ -372,6 +430,9 @@ class Toolbox:
         found = sorted((e for e in self.load("events") if a <= a_date(e["date"]) <= b), key=lambda e: (e["date"], e["start"]))
         show = lambda es: "\n".join(f"id {e['id']}: {a_date(e['date']):%A} {e['date']} {e['start']}-{e['end']} {e['title']}" for e in es)
         if self.smart and not found:
+            ahead = next_year(a, self.now.date())
+            if ahead:
+                return f"{from_date} is in the past. Look at {ahead} instead."
             later = sorted((e for e in self.load("events") if a_date(e["date"]) >= self.now.date()), key=lambda e: (e["date"], e["start"]))[:8]
             return "No events in those dates." + (" The next events are:\n" + show(later) if later else "")
         return show(found) or "No events then."
@@ -387,6 +448,18 @@ class Toolbox:
         events.append({"id": f"e{len(events) + 1}n", "title": title, "date": day.isoformat(), "start": start, "end": end})
         self.save("events", events)
         return f"Added {title} on {day:%A} {day} {start}-{end}." + (f" Note: it overlaps with {', '.join(clash)}." if clash else "")
+
+    def move_event(self, id, date, start, end):
+        events = self.load("events")
+        event = next((e for e in events if e["id"] == id.strip()), None)
+        if not event:
+            raise ToolError("No event has that id. Use list_events to find it.")
+        day, start, end = a_date(date), a_time(start), a_time(end)
+        if end <= start:
+            raise ToolError("The end must be after the start.")
+        event.update(date=day.isoformat(), start=start, end=end)
+        self.save("events", events)
+        return f"Moved {event['title']} to {day:%A} {day} {start}-{end}."
 
     def delete_event(self, id):
         events = self.load("events")
