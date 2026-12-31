@@ -80,7 +80,9 @@ def main():
         return jobs(model, box, config)
     if args.write:
         message, problems = voice.write(model, text)
-        return print(message + ("\n\nStill breaks a rule: " + "; ".join(problems) if problems else ""))
+        for s in voice.made_up(model, text, message, voice.load()):
+            problems.append(f'check this, you may not have said it: "{s}"')
+        return print(message + ("\n\nBefore you send it: " + "; ".join(problems) if problems else ""))
     if text:
         return print(request(model, box, text, config))
     history = []

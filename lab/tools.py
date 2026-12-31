@@ -311,6 +311,8 @@ class Toolbox:
     def run(self, name, args):
         try:
             args = clean(name, args, self.smart)
+            if name == "add_job" and args.get("repeat") == "once" and not str(args.get("on") or "").strip():  # no day given: the next time it is that time
+                args["on"] = str(self.now.date() + dt.timedelta(a_time(args["time"]) <= f"{self.now:%H:%M}"))
             if self.request and "next week" in self.request.lower():  # a bare weekday then means that week
                 args = {k: v + " next week" if k in ("date", "from_date", "to_date", "on") and str(v).strip().lower() in DAYS and args.get("repeat") in (None, "once") else v for k, v in args.items()}
             if self.smart:

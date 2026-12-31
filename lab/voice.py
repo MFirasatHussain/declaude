@@ -38,17 +38,47 @@ def prompt(request, voice, email):
     examples = "\n\n".join(f"Example of how they write:\n{e}" for e in voice["examples"])
     return (f"Write this message for the user, in their own voice. Give only the message{', with the greeting and sign-off' if email else ''}.\n\n"
             f"Who they are: {voice['about']}\nRules:\n" + "\n".join(f"- {r}" for r in voice["rules"]) + f"\n\n{examples}\n\n"
-            f"Don't make up facts, names or dates that aren't given.\n\nWhat to write: {request}")
+            f"Say only what is asked for below. Don't add facts, reasons, times, names or next steps that aren't given, and don't copy facts from the example. If there is only one thing to say, one or two sentences are enough, with no list.\n\nWhat to write: {request}")
+
+
+def stems(text):
+    return {w[:5] for w in re.findall(r"[a-z0-9]+", text.lower().replace("'", "")) if len(w) > 3 or w.isdigit()}
+
+
+def made_up(model, request, text, voice):
+    """Sentences that may say something the request doesn't, for the user to check. Only a hint: when these were taken out automatically, real facts went too."""
+    body = text.removesuffix(voice.get("signoff") or "\0").strip()
+    parts = [p.strip() for line in body.splitlines() for p in re.split(r"(?<=[.!?])\s+(?=[A-Z])", re.sub(r"^\s*\d+[.)]\s*", "", line)) if len(p.split()) > 3 and not p.endswith("?")]  # a question claims nothing
+    asked = stems(request)
+    parts = [p for p in parts if len(stems(p) & asked) < .75 * len(stems(p))]  # mostly the user's own words: not made up
+    if not parts:
+        return []
+    form = {"type": "object", "properties": {str(i): {"type": "string", "enum": ["given", "polite", "new"]} for i in range(1, len(parts) + 1)}}
+    form["required"] = list(form["properties"])
+    got = model.chat([{"role": "user", "content": "Someone asked for a message to be written. Sort each sentence of the message.\n"
+                       "given: it says what the request says, in other words.\npolite: a greeting, thanks or an offer to help. It states nothing about what happened.\n"
+                       "new: it states a detail, reason, time, place, number or event that the request does not mention.\n\n"
+                       "Example request: tell Ana the report is late\n\"The report is running late.\" = given\n\"Let me know if that's a problem.\" = polite\n\"The server went down last night.\" = new\n\"I'll send it by Friday.\" = new\n\n"
+                       f"Request: {request}\n\n" + "\n".join(f"{i}. {p}" for i, p in enumerate(parts, 1))}], schema=form, think=False)["content"]
+    try:
+        got = json.loads(got)
+    except ValueError:
+        return []
+    return [p for i, p in enumerate(parts, 1) if got.get(str(i)) == "new"]
 
 
 def write(model, request, voice=None, email=True, fixes=3):
     voice = voice or load()
+    def wrong(text):
+        lost = ["The request says to ask something, but the message has no question. Add it."] if re.search(r"\bask", request, re.I) and "?" not in text else []
+        return broken(text, voice, email) + lost
+
     messages = [{"role": "user", "content": prompt(request, voice, email)}]
     text = model.chat(messages, think=False)["content"].strip()
     for _ in range(fixes):
-        problems = broken(text, voice, email)
+        problems = wrong(text)
         if not problems:
             break
-        messages += [{"role": "assistant", "content": text}, {"role": "user", "content": "Fix only these problems and give the whole message again:\n" + "\n".join(f"- {p}" for p in problems)}]
+        messages += [{"role": "assistant", "content": text}, {"role": "user", "content": "Fix only these problems and give the whole message again:\n" + "\n".join(f"- {p}" for p in problems) + f"\n\nIt must still say everything that was asked for: {request}"}]
         text = model.chat(messages, think=False)["content"].strip()
-    return text, broken(text, voice, email)
+    return text, wrong(text)

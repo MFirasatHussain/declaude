@@ -1,0 +1,226 @@
+[
+ {
+  "fixes": 0,
+  "seed": 0,
+  "ask": "Email Priya: the December signups are 1,310, not 1,240. The dashboard missed the last two days. I'm fixing it tomorrow.",
+  "text": "Hi Priya, the December signups are 1,310, not 1,240. The dashboard missed the last two days. I'm fixing it tomorrow.\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 0,
+  "seed": 0,
+  "ask": "Email the vendor, Kim: our export has failed since Tuesday with a permission error. Ask whether something changed on their side.",
+  "text": "Hi Kim! Our export has been failing since Tuesday with a permission error. Has anything changed on your side?\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 0,
+  "seed": 0,
+  "ask": "Status email to my manager Dana: finished the import, tested it on three files, still waiting on access to the live database.",
+  "text": "Hi Dana,\n\nI finished the import and tested it on three files. I'm still waiting on access to the live database.\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 0,
+  "seed": 0,
+  "ask": "Email Leo: I can't make Saturday, ask if Sunday at 5 works.",
+  "text": "Hi Leo, I can't make Saturday. Does Sunday at 5 work for you?\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 0,
+  "seed": 0,
+  "ask": "Email the team: the report moved to a new address, the old one stops working on 15 January, and list the two things they need to do: update bookmarks, tell me if a number looks off.",
+  "text": "Hi Team!\n\nThe report has moved to a new address. The old one stops working on 15 January.\n\n1. Update your bookmarks.\n2. Tell me if any numbers look off.\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 0,
+  "seed": 0,
+  "ask": "Email Omar saying thanks for fixing the login problem so fast, and ask how he found it.",
+  "text": "Hi Omar! Thanks so much for fixing the login problem so fast. How did you figure it out?\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 0,
+  "seed": 0,
+  "ask": "Email Dana: the migration took a detour, the first approach didn't work, I'm trying a second one and I don't have a date yet.",
+  "text": "Hi Dana, the migration took a detour since the first approach didn't work. I'm testing a second method, but I don't have a date yet.\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 0,
+  "seed": 0,
+  "ask": "Email Kim asking for a price for 20 more users, and whether the discount from last year still applies.",
+  "text": "Hi Kim, I need a quote for 20 additional users. Also, does last year's discount still apply?\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 0,
+  "seed": 1,
+  "ask": "Email Priya: the December signups are 1,310, not 1,240. The dashboard missed the last two days. I'm fixing it tomorrow.",
+  "text": "Hey Priya! The December signups show 1,310, not 1,240. The dashboard missed the last two days. I'm fixing it tomorrow.\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 0,
+  "seed": 1,
+  "ask": "Email the vendor, Kim: our export has failed since Tuesday with a permission error. Ask whether something changed on their side.",
+  "text": "Subject: Export Issue\n\nHi Kim, our export has been failing since Tuesday with a permission error. Has anything changed on your end that might be causing this?\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 0,
+  "seed": 1,
+  "ask": "Status email to my manager Dana: finished the import, tested it on three files, still waiting on access to the live database.",
+  "text": "Hey Dana,\n\nI finished the import and tested it on three files. It's still waiting on access to the live database.\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 0,
+  "seed": 1,
+  "ask": "Email Leo: I can't make Saturday, ask if Sunday at 5 works.",
+  "text": "Hey Leo,\n\nI can't make it on Saturday. Does Sunday at 5 work?\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 0,
+  "seed": 1,
+  "ask": "Email the team: the report moved to a new address, the old one stops working on 15 January, and list the two things they need to do: update bookmarks, tell me if a number looks off.",
+  "text": "Hey team,\n\nThe report has moved to a new address. The old link stops working on January 15th. Please update your bookmarks and let me know if any numbers look off.\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 0,
+  "seed": 1,
+  "ask": "Email Omar saying thanks for fixing the login problem so fast, and ask how he found it.",
+  "text": "Hey Omar,\n\nThanks for fixing the login problem so fast. How did you find it?\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 0,
+  "seed": 1,
+  "ask": "Email Dana: the migration took a detour, the first approach didn't work, I'm trying a second one and I don't have a date yet.",
+  "text": "Hey Dana, just wanted to let you know the migration took a detour since the first approach didn't work. I'm testing a second method but I don't have a date yet.\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 0,
+  "seed": 1,
+  "ask": "Email Kim asking for a price for 20 more users, and whether the discount from last year still applies.",
+  "text": "Hi Kim! Are you able to send over pricing for 20 additional users? Also, does the discount from last year still work?\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 3,
+  "seed": 0,
+  "ask": "Email Priya: the December signups are 1,310, not 1,240. The dashboard missed the last two days. I'm fixing it tomorrow.",
+  "text": "Hi Priya, the December signups are 1,310, not 1,240. The dashboard missed the last two days. I'm fixing it tomorrow.\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 3,
+  "seed": 0,
+  "ask": "Email the vendor, Kim: our export has failed since Tuesday with a permission error. Ask whether something changed on their side.",
+  "text": "Hi Kim! Our export has been failing since Tuesday with a permission error. Has anything changed on your side?\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 3,
+  "seed": 0,
+  "ask": "Status email to my manager Dana: finished the import, tested it on three files, still waiting on access to the live database.",
+  "text": "Hi Dana,\n\nI finished the import and tested it on three files. I'm still waiting on access to the live database.\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 3,
+  "seed": 0,
+  "ask": "Email Leo: I can't make Saturday, ask if Sunday at 5 works.",
+  "text": "Hi Leo, I can't make Saturday. Does Sunday at 5 work for you?\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 3,
+  "seed": 0,
+  "ask": "Email the team: the report moved to a new address, the old one stops working on 15 January, and list the two things they need to do: update bookmarks, tell me if a number looks off.",
+  "text": "Hi Team!\n\nThe report has moved to a new address. The old one stops working on 15 January.\n\n1. Update your bookmarks.\n2. Tell me if any numbers look off.\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 3,
+  "seed": 0,
+  "ask": "Email Omar saying thanks for fixing the login problem so fast, and ask how he found it.",
+  "text": "Hi Omar! Thanks so much for fixing the login problem so fast. How did you figure it out?\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 3,
+  "seed": 0,
+  "ask": "Email Dana: the migration took a detour, the first approach didn't work, I'm trying a second one and I don't have a date yet.",
+  "text": "Hi Dana, the migration took a detour since the first approach didn't work. I'm testing a second method, but I don't have a date yet.\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 3,
+  "seed": 0,
+  "ask": "Email Kim asking for a price for 20 more users, and whether the discount from last year still applies.",
+  "text": "Hi Kim, I need a quote for 20 additional users. Also, does last year's discount still apply?\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 3,
+  "seed": 1,
+  "ask": "Email Priya: the December signups are 1,310, not 1,240. The dashboard missed the last two days. I'm fixing it tomorrow.",
+  "text": "Hey Priya! The December signups show 1,310, not 1,240. The dashboard missed the last two days. I'm fixing it tomorrow.\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 3,
+  "seed": 1,
+  "ask": "Email the vendor, Kim: our export has failed since Tuesday with a permission error. Ask whether something changed on their side.",
+  "text": "Subject: Export Issue\n\nHi Kim, our export has been failing since Tuesday with a permission error. Has anything changed on your end that might be causing this?\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 3,
+  "seed": 1,
+  "ask": "Status email to my manager Dana: finished the import, tested it on three files, still waiting on access to the live database.",
+  "text": "Hey Dana,\n\nI finished the import and tested it on three files. It's still waiting on access to the live database.\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 3,
+  "seed": 1,
+  "ask": "Email Leo: I can't make Saturday, ask if Sunday at 5 works.",
+  "text": "Hey Leo,\n\nI can't make it on Saturday. Does Sunday at 5 work?\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 3,
+  "seed": 1,
+  "ask": "Email the team: the report moved to a new address, the old one stops working on 15 January, and list the two things they need to do: update bookmarks, tell me if a number looks off.",
+  "text": "Hey team,\n\nThe report has moved to a new address. The old link stops working on January 15th. Please update your bookmarks and let me know if any numbers look off.\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 3,
+  "seed": 1,
+  "ask": "Email Omar saying thanks for fixing the login problem so fast, and ask how he found it.",
+  "text": "Hey Omar,\n\nThanks for fixing the login problem so fast. How did you find it?\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 3,
+  "seed": 1,
+  "ask": "Email Dana: the migration took a detour, the first approach didn't work, I'm trying a second one and I don't have a date yet.",
+  "text": "Hey Dana, just wanted to let you know the migration took a detour since the first approach didn't work. I'm testing a second method but I don't have a date yet.\n\nBest,\nSam",
+  "broken": []
+ },
+ {
+  "fixes": 3,
+  "seed": 1,
+  "ask": "Email Kim asking for a price for 20 more users, and whether the discount from last year still applies.",
+  "text": "Hi Kim! Are you able to send over pricing for 20 additional users? Also, does the discount from last year still work?\n\nBest,\nSam",
+  "broken": []
+ }
+]

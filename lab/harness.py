@@ -215,7 +215,7 @@ def run(model, box, task, config, history=()):
             push = ""
             if info["pushes"] < 2:
                 if config.guards:
-                    push = unbacked(box.log, answer)
+                    push = unbacked(box.log, answer, box.allowed != [])
                 if not push and config.check:
                     missing = review(model, task, box.log, answer)
                     push = f"Check again. This may be missing or wrong: {missing}\nIf so, fix it with tools. If it is already right, repeat your answer." if missing else ""
@@ -250,10 +250,12 @@ def run(model, box, task, config, history=()):
 CLAIMS = ("saved", "added", "created", "deleted", "removed", "scheduled", "drafted", "remembered", "updated", "changed", "i've set", "i've booked", "i've moved", "i've blocked", "cancelled", "canceled", "rescheduled", "written")
 
 
-def unbacked(log, answer):
-    """The answer claims a change, but no change went through."""
+def unbacked(log, answer, asked=True):
+    """The answer claims a change, but no change went through. If no change was asked for, "a session is scheduled for 5" is just a fact, so only "I scheduled" counts."""
     if not answer:
         return "You gave no answer. Finish the request, then tell the user the result."
-    if any(c in answer.lower() for c in CLAIMS) and not any(c["ok"] and (c["tool"] in CHANGES or c["tool"] == "run_python" and re.search(r"open\(|save_rows", str(c["args"]))) for c in log):
+    said = answer.lower().replace("’", "'")
+    claims = any(c in said for c in CLAIMS) if asked else re.search(r"\b(i|i've|i have)( now| just| also)? (" + "|".join(c for c in CLAIMS if " " not in c) + r"|set|booked|moved|blocked)\b", said)
+    if claims and not any(c["ok"] and (c["tool"] in CHANGES or c["tool"] == "run_python" and re.search(r"open\(|save_rows", str(c["args"]))) for c in log):
         return "Nothing has actually been changed yet: no tool call did that. Make the tool call now, or tell the user it wasn't done."
     return ""

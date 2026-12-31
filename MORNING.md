@@ -2,6 +2,10 @@
 
 Qwen 3.5 4B on your laptop, nothing sent to a cloud model.
 
+## Added later that day: the app
+
+Open **DeClaude** from the desktop. Same harness, in a window, with made-up sample data. Two harness bugs turned up while building it and are fixed: a fact like "a session is scheduled" was taken for a false claim, which made simple calendar questions slow, and "in 10 minutes" set reminders for tomorrow. Tuning tasks after that: 38 of 38. The final score below is from before these fixes.
+
 ## Final score: tasks it had never seen
 
 | Tasks | Plain Qwen | Final harness | Final harness + thinking |

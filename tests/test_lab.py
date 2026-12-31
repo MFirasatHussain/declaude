@@ -144,6 +144,17 @@ class Lab(unittest.TestCase):
         self.assertIn("don't include a Monday", look("today")[0])
         self.assertTrue(look("monday")[1])
 
+    def test_reminder_without_a_day(self):
+        for time, day in (("23:59", self.box.now.date()), ("00:00", self.box.now.date() + dt.timedelta(1))):
+            self.assertTrue(self.box.run("add_job", {"name": "x" + time, "prompt": "p", "time": time, "repeat": "once"})[1])
+            self.assertEqual(self.box.load("jobs")[-1]["on"], str(day))
+
+    def test_a_fact_is_not_a_claim(self):
+        from lab.harness import unbacked
+        self.assertFalse(unbacked([], "You have a net session scheduled from 5 to 7.", False))
+        self.assertTrue(unbacked([], "I've scheduled your net session.", False))
+        self.assertTrue(unbacked([], "Your net session is scheduled.", True))
+
     def test_other_appointments_stay_put(self):
         self.box.save("events", [{"id": "e1", "title": "Dentist", "date": "2027-01-05", "start": "15:00", "end": "15:45"}])
         move = lambda: self.box.run("move_event", {"id": "e1", "date": "2027-01-05", "start": "17:00", "end": "17:45"})

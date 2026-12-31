@@ -34,3 +34,8 @@ class App(unittest.TestCase):
         self.assertEqual(len(voice.broken("Heads up:\n- a", v)), 3)
         text, left = voice.write(Fake("Heads up, it broke.\n\nBest,\nSam", "It broke.\n\nBest,\nSam"), "x", v)
         self.assertEqual((text, left), ("It broke.\n\nBest,\nSam", []))
+
+    def test_voice_points_out_made_up_facts(self):
+        v = {"signoff": "Best,\nSam"}
+        text = "The export works again.\n\n1. I pushed a hotfix this morning.\n2. Can you try it?\n\nBest,\nSam"
+        self.assertEqual(voice.made_up(Fake({"1": "new"}), "tell Kim the export works again, ask her to try it", text, v), ["I pushed a hotfix this morning."])

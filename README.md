@@ -6,6 +6,12 @@ The model is Qwen 3.5 4B in Ollama. It only produces text. The harness decides w
 
 ## Use it
 
+The app: open **DeClaude** from the desktop, or run `python -m lab.gui`. It starts with made-up sample data in `sample/`.
+Use `python -m lab.gui --workspace workspace` for your own folder. It only listens on this computer. Reminders go off while it is open.
+After each request it compares your data before and after and lists what really changed, whatever the model says.
+
+The same thing in the terminal:
+
 ```
 python -m lab.app                      chat
 python -m lab.app "what's on friday"   one request
@@ -41,6 +47,7 @@ Scores are in `results`. Each technique is a switch in `lab/harness.py`, so it c
 
 - `lab/harness.py`: the loop and its switches
 - `lab/tools.py`: the tools
+- `lab/gui.py`, `lab/gui.html`: the app window; `lab/sample.py`: its sample data
 - `lab/voice.py`: writes in your voice; rules in `private/voice.json`, or `voice.example.json`
 - `lab/tasks.py`, `lab/evals.py`: tasks, checks and scoring
 - `lab/pi_eval.py`: the same tasks through the Pi harness

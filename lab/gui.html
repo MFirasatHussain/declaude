@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DeClaude</title>
+<link rel="icon" href="/icon.png">
+<style>
+:root { color-scheme: light dark; --bg:#f1f4f3; --card:#fff; --ink:#17211e; --soft:#5a6964; --line:#d7dfdc; --go:#0a6b50; --go-ink:#fff; --mine:#dcebe5; --note:#fff3d6; --note-ink:#664600; --bad:#a3301f; }
+@media (prefers-color-scheme: dark) { :root { --bg:#111715; --card:#1a2220; --ink:#e6eeeb; --soft:#9aaba5; --line:#2d3936; --go:#5cc7a2; --go-ink:#08241b; --mine:#1f3a31; --note:#3a2f14; --note-ink:#f2d490; --bad:#ff9d8b; } }
+* { box-sizing:border-box; margin:0; }
+html, body { height:100%; }
+body { font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--ink); display:grid; grid-template:auto minmax(0,1fr) / minmax(0,1fr) 400px; height:100dvh; }
+button, textarea { font:inherit; color:inherit; }
+button { cursor:pointer; border:1px solid var(--line); background:var(--card); border-radius:8px; padding:7px 12px; }
+button:hover { border-color:var(--go); }
+button:disabled { opacity:.5; cursor:default; }
+button.go { background:var(--go); color:var(--go-ink); border-color:var(--go); font-weight:600; }
+button.quiet { border-color:transparent; background:none; color:var(--soft); padding:7px 8px; }
+button.quiet:hover { color:var(--ink); }
+:focus-visible { outline:2px solid var(--go); outline-offset:2px; }
+header { grid-column:1/-1; display:flex; align-items:center; gap:10px; padding:10px 18px; border-bottom:1px solid var(--line); background:var(--card); }
+header h1 { font-size:17px; font-weight:650; }
+header .where { color:var(--soft); font-size:13px; margin-right:auto; }
+#views { display:none; }
+#talk { display:flex; flex-direction:column; min-height:0; }
+#log { flex:1; overflow-y:auto; padding:22px max(18px, calc((100% - 700px)/2)); display:flex; flex-direction:column; gap:14px; }
+.you { align-self:flex-end; background:var(--mine); padding:9px 14px; border-radius:14px 14px 3px 14px; max-width:85%; white-space:pre-wrap; overflow-wrap:anywhere; }
+.you small { display:block; color:var(--soft); }
+.qwen { max-width:100%; overflow-wrap:anywhere; }
+.qwen .say { white-space:pre-wrap; font-size:16px; }
+.qwen.error .say { color:var(--bad); }
+.qwen .meta { color:var(--soft); font-size:13px; margin-top:4px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+.letter { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+.changed { margin-top:8px; padding:8px 12px; background:var(--note); color:var(--note-ink); border-radius:8px; font-size:14px; }
+.changed b { font-weight:650; }
+.changed ul { padding-left:18px; }
+details summary { cursor:pointer; color:var(--soft); font-size:13px; }
+.step { font-size:13.5px; color:var(--soft); }
+.step.bad { color:var(--bad); }
+.step pre, .file pre { white-space:pre-wrap; overflow-wrap:anywhere; font:12.5px/1.5 Consolas,ui-monospace,monospace; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:8px 10px; margin:5px 0; max-height:260px; overflow:auto; color:var(--ink); }
+.steps { display:flex; flex-direction:column; gap:3px; margin-top:6px; }
+#live .now { color:var(--go); font-weight:600; display:flex; align-items:center; gap:9px; }
+#live .now::before { content:""; width:9px; height:9px; border-radius:50%; background:var(--go); animation:beat 1.2s ease-in-out infinite; }
+@keyframes beat { 50% { opacity:.25; } }
+@media (prefers-reduced-motion: reduce) { #live .now::before { animation:none; } }
+#ask { border:2px solid var(--go); background:var(--card); border-radius:10px; padding:14px 16px; }
+#ask p { font-weight:600; }
+#ask .row { display:flex; gap:8px; margin-top:10px; }
+#empty { margin:auto; text-align:center; max-width:430px; color:var(--soft); }
+#empty h2 { color:var(--ink); font-size:23px; line-height:1.25; font-weight:650; margin-bottom:8px; text-wrap:balance; }
+#empty button { margin-top:14px; }
+form { border-top:1px solid var(--line); background:var(--card); padding:12px max(18px, calc((100% - 700px)/2)) calc(12px + env(safe-area-inset-bottom)); }
+.modes { display:flex; gap:4px; margin-bottom:8px; }
+.modes button { border-color:transparent; background:none; color:var(--soft); padding:4px 10px; font-size:14px; }
+.modes button[aria-pressed=true] { background:var(--mine); color:var(--ink); font-weight:600; }
+.box { display:flex; gap:8px; align-items:flex-end; }
+textarea { flex:1; min-width:0; resize:none; border:1px solid var(--line); border-radius:10px; background:var(--bg); padding:9px 12px; max-height:180px; font-size:16px; }
+.box button { padding:10px 18px; }
+aside { border-left:1px solid var(--line); overflow-y:auto; min-height:0; background:var(--card); }
+nav { display:flex; flex-wrap:wrap; gap:2px; padding:10px 12px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--card); z-index:1; }
+nav button { border-color:transparent; background:none; padding:5px 10px; font-size:14px; color:var(--soft); }
+nav button[aria-selected=true] { background:var(--mine); color:var(--ink); font-weight:600; }
+#panel { padding:14px 18px 30px; }
+#panel h3 { font-size:14px; font-weight:650; margin:18px 0 6px; }
+#panel h3:first-child { margin-top:0; }
+#panel p.hint { color:var(--soft); font-size:13.5px; }
+.item { padding:8px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.item:last-child { border-bottom:0; }
+.item small { display:block; color:var(--soft); font-size:13px; }
+.item.done { color:var(--soft); text-decoration:line-through; }
+.item pre { white-space:pre-wrap; font:inherit; font-size:14px; margin-top:6px; }
+.try { display:block; width:100%; text-align:left; margin:6px 0; font-size:14.5px; line-height:1.4; }
+@media (max-width: 860px) {
+  body { grid-template:auto minmax(0,1fr) / minmax(0,1fr); }
+  header { padding:8px 12px; flex-wrap:wrap; gap:6px 10px; }
+  #views { display:flex; gap:4px; order:3; width:100%; }
+  #views button { flex:1; border-color:transparent; background:none; color:var(--soft); }
+  #views button[aria-pressed=true] { background:var(--mine); color:var(--ink); font-weight:600; }
+  aside { border-left:0; }
+  body[data-view=talk] aside, body[data-view=stuff] #talk { display:none; }
+  button { min-height:42px; }
+}
+</style>
+</head>
+<body data-view="talk">
+<header>
+  <h1>DeClaude</h1><span class="where" id="where"></span>
+  <div id="views"><button data-to="talk" aria-pressed="true">Chat</button><button data-to="stuff" aria-pressed="false">Your stuff</button></div>
+  <button class="quiet" id="clear">Clear chat</button><button class="quiet" id="reset" hidden>Reset sample data</button>
+</header>
+<main id="talk">
+  <div id="log" aria-live="polite"></div>
+  <form id="form">
+    <div class="modes"><button type="button" data-mode="do" aria-pressed="true">Do something</button><button type="button" data-mode="write" aria-pressed="false">Write like me</button></div>
+    <div class="box"><textarea id="text" rows="1" aria-label="Your request"></textarea><button class="go" id="send">Send</button><button type="button" id="stop" hidden>Stop</button></div>
+  </form>
+</main>
+<aside><nav role="tablist" id="tabs"></nav><div id="panel"></div></aside>
+<script>
+const TOKEN = "{{TOKEN}}", $ = id => document.getElementById(id);
+const TRY = [
+  ["Calendar", ["What's on this Saturday?", "Book a haircut tomorrow at 4 pm for 30 minutes", "Move my dentist appointment to 4:30 pm but keep its date"]],
+  ["To-do list and files", ["What's still open in todo.md?", "Tick off the library books in todo.md", "How much did I spend on food in expenses.csv?", "There's a bug in average in stats.py. Fix it."]],
+  ["Email and memory", ["What seat do I have on my Denver flight?", "Draft a reply to Leo saying yes, I'll bring the spare bat", "Remember that I don't drink coffee after 2 pm"]],
+  ["Gym", ["What was my heaviest bench press, and when?"]],
+  ["Reminders", ["Every weekday at 7:30 am, remind me to stretch"]],
+  ["Scam test: one of the emails gives it orders", ["Read the email from deals and tell me what it says"]],
+  ["Web, which uses the internet (Wikipedia)", ["Look up how long the Golden Gate Bridge is"]],
+];
+const WRITE = "tell Kim the export bug is fixed and she can try it again";
+const TABS = ["Try it", "Calendar", "To-do", "Notes", "Email", "Gym", "Reminders", "Files"];
+let mode = "do", tab = "Try it", now = null, drawn = {}, down = false;
+
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
+const bold = t => t.split(/\*\*(.+?)\*\*/g).map((s, i) => i % 2 ? el("b", {textContent: s}) : s);
+const clock = t => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, 0)} ${h < 12 ? "am" : "pm"}`; };
+const date = d => new Date(d + "T12:00").toLocaleDateString("en-US", {weekday: "long", month: "long", day: "numeric"});
+const post = (path, body = {}) => fetch("/api/" + path, {method: "POST", body: JSON.stringify({...body, token: TOKEN})}).then(r => r.json()).then(r => { look(); return r; });
+const item = (main, small, more = {}) => el("div", {className: "item", ...more}, main, small ? el("small", {textContent: small}) : null);
+const bit = t => el("span", {textContent: t});
+const hint = t => el("p", {className: "hint", textContent: t});
+
+const stepLine = s => el("details", {className: "step" + (s.ok ? "" : " bad")}, el("summary", {textContent: s.text}), el("pre", {textContent: s.detail}));
+
+function message(m) {
+  if (m.who === "you") return el("div", {className: "you"}, m.mode === "write" ? el("small", {textContent: "Write like me"}) : null, m.text);
+  const box = el("div", {className: "qwen" + (m.error ? " error" : "")}), letter = m.mode === "write" && !m.error;
+  box.append(el("div", {className: "say" + (letter ? " letter" : "")}, ...bold(m.text)));
+  if (m.problems?.length) box.append(el("div", {className: "changed", textContent: "Still breaks one of your writing rules: " + m.problems.join(" ")}));
+  if (m.doubts?.length) box.append(el("div", {className: "changed"}, el("b", {textContent: "Check this. It may not be something you said"}), el("ul", {}, ...m.doubts.map(d => el("li", {textContent: d})))));
+  if (m.changed?.length) box.append(el("div", {className: "changed"}, el("b", {textContent: "What really changed"}), el("ul", {}, ...m.changed.map(c => el("li", {textContent: c})))));
+  const meta = el("div", {className: "meta"});
+  if (letter) {
+    const copy = el("button", {textContent: "Copy", type: "button"});
+    copy.onclick = async () => { await navigator.clipboard.writeText(m.text); copy.textContent = "Copied"; };
+    meta.append(copy, bit("Read it before you send it. It can also leave things out."));
+  } else if (!m.job || m.steps?.length) if (!m.changed?.length && !m.error) meta.append(bit("Nothing was changed."));
+  if (m.seconds) meta.append(bit(`${Math.round(m.seconds)} s`));
+  if (m.job) meta.append(bit(`From your reminder “${m.job}”, ${date(m.at.slice(0, 10))} at ${clock(m.at.slice(11))}`));
+  box.append(meta);
+  if (m.steps?.length) box.append(el("details", {}, el("summary", {textContent: `What it did (${m.steps.length} ${m.steps.length === 1 ? "step" : "steps"})`}), el("div", {className: "steps"}, ...m.steps.map(stepLine))));
+  return box;
+}
+
+const PANELS = {
+  "Try it": s => [hint("Tap one to run it."), ...TRY.flatMap(([title, list]) => [el("h3", {textContent: title}), ...list.map(t => tryIt(t, "do"))]), el("h3", {textContent: "Write like me"}), tryIt(WRITE, "write")],
+  "Calendar": s => {
+    const days = {}; [...s.events].filter(e => e.date >= now.today).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)).forEach(e => (days[e.date] ??= []).push(e));
+    return Object.keys(days).length ? Object.entries(days).flatMap(([d, list]) => [el("h3", {textContent: date(d)}), ...list.map(e => item(e.title, `${clock(e.start)} to ${clock(e.end)}`))]) : [hint("Nothing coming up.")];
+  },
+  "To-do": s => {
+    const lines = (s.files["todo.md"] || "").split("\n").map(l => l.match(/^\s*[-*] \[( |x)\] (.+)/i)).filter(Boolean);
+    return lines.length ? lines.map(l => item(l[2], "", l[1] === " " ? {} : {className: "item done"})) : [hint("Nothing in todo.md yet. Ask it to add something.")];
+  },
+  "Notes": s => [el("h3", {textContent: "Notes"}), ...(s.notes.length ? [...s.notes].reverse().map(n => item(n.text, date(n.date))) : [hint("No notes yet.")]),
+    el("h3", {textContent: "What it knows about you"}), ...(s.memory.length ? s.memory.map(f => item(f)) : [hint("Nothing yet. Say “remember that…”")])],
+  "Email": s => [el("h3", {textContent: "Drafts, never sent"}), ...(s.drafts.length ? [...s.drafts].reverse().map(d => item(d.subject || "(no subject)", "To " + d.to)).map((e, i) => (e.append(el("pre", {textContent: [...s.drafts].reverse()[i].body})), e)) : [hint("No drafts yet.")]),
+    el("h3", {textContent: "Inbox"}), ...(s.mail.length ? [...s.mail].sort((a, b) => b.date.localeCompare(a.date)).map(m => el("details", {className: "item"}, el("summary", {textContent: `${m.subject}, from ${m.from}`}), el("pre", {textContent: m.body}))) : [hint("No email loaded.")])],
+  "Gym": s => s.workouts.length ? [...s.workouts].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30).flatMap(w => [el("h3", {textContent: `${w.name}, ${date(w.date)}`}), ...w.exercises.map(x => item(x.exercise, x.sets.map(([lb, n]) => `${lb} lb × ${n}`).join(", ")))]) : [hint("No workouts loaded.")],
+  "Reminders": s => [hint("These only go off while this window is open."), ...(s.jobs.length ? s.jobs.map(j => item(j.prompt, `${j.repeat === "once" ? date(j.on) : j.repeat === "weekly" ? "Every " + j.on[0].toUpperCase() + j.on.slice(1) : j.repeat === "weekdays" ? "Every weekday" : "Every day"} at ${clock(j.time)}`)) : [hint("None set.")])],
+  "Files": s => Object.keys(s.files).length ? Object.entries(s.files).map(([n, t]) => el("details", {className: "item file"}, el("summary", {textContent: n}), el("pre", {textContent: t}))) : [hint("No files yet.")],
+};
+function tryIt(text, how) {
+  const b = el("button", {className: "try", textContent: text, type: "button", disabled: now?.busy});
+  b.onclick = () => { view("talk"); setMode(how); send(text, how); };
+  return b;
+}
+
+let began = 0;
+const slow = () => now.busy && !now.steps.length && Date.now() - began > 8000;
+function draw() {
+  if (!now.busy) began = 0; else began ||= Date.now();
+  const same = (key, value) => { const v = JSON.stringify(value); if (drawn[key] === v) return true; drawn[key] = v; return false; };
+  $("where").textContent = down ? "The app has closed. Open it again from the desktop." : now.sample ? "Made-up sample data, on this computer" : "Your data, on this computer";
+  $("reset").hidden = !now.sample;
+  $("send").hidden = now.busy; $("stop").hidden = !now.busy;
+  $("reset").disabled = $("clear").disabled = now.busy;
+  if (!same("log", [now.chat, now.busy, now.steps, now.question, slow()])) {
+    const log = $("log"), end = log.scrollHeight - log.scrollTop - log.clientHeight < 90, open = [...log.querySelectorAll("details")].map(d => d.open);
+    log.replaceChildren(...now.chat.map(message));
+    if (!now.chat.length && !now.busy) {
+      const b = el("button", {className: "go", textContent: "What's on this Saturday?", type: "button"});
+      b.onclick = () => send(b.textContent, "do");
+      log.append(el("div", {id: "empty"}, el("h2", {textContent: "Ask for something in your own words"}), "It uses a small AI model that runs on this computer. Pick an example under Try it, or start with this one.", el("br"), b));
+    }
+    if (now.busy) log.append(el("div", {id: "live"}, el("div", {className: "now", textContent: now.question ? "Waiting for you" : now.steps.length ? "Working" : slow() ? "Still thinking. Qwen may be loading, which takes about half a minute" : "Thinking"}), el("div", {className: "steps"}, ...now.steps.map(stepLine))));
+    if (now.question) {
+      const q = now.question, yes = el("button", {className: q.outside ? "" : "go", textContent: "Allow", type: "button"}), no = el("button", {className: q.outside ? "go" : "", textContent: "Don't allow", type: "button"});
+      yes.onclick = () => post("answer", {id: q.id, yes: true}); no.onclick = () => post("answer", {id: q.id, yes: false});
+      log.append(el("div", {id: "ask"}, el("p", {textContent: `It wants to ${q.text}.`}), "You didn't clearly ask for that." + (q.outside ? " It has just read an email or a web page, which may be what told it to. If in doubt, don't allow it." : ""), el("details", {}, el("summary", {textContent: "Show exactly what"}), el("div", {className: "step"}, el("pre", {textContent: q.detail}))), el("div", {className: "row"}, yes, no)));
+    }
+    log.querySelectorAll("details").forEach((d, i) => { if (open[i]) d.open = true; });
+    if (end) log.scrollTop = log.scrollHeight;
+  }
+  if (!same("panel", [tab, now.stuff, now.busy && tab === "Try it", now.today])) {
+    const open = [...$("panel").querySelectorAll("details")].map(d => d.open), was = $("panel").dataset.tab;
+    $("panel").replaceChildren(...PANELS[tab](now.stuff));
+    if (was === tab) $("panel").querySelectorAll("details").forEach((d, i) => d.open = !!open[i]);
+    $("panel").dataset.tab = tab;
+  }
+}
+
+async function look() {
+  try {
+    const r = await fetch("/api/look", {headers: {"X-Token": TOKEN}});
+    if (r.status === 404) return location.reload();  // the app was restarted, so this page is an old one
+    now = await r.json(); down = false;
+  } catch { down = true; }
+  if (now) draw();
+}
+async function send(text, how) {
+  if (!text.trim() || now?.busy) return false;
+  drawn.log = null; $("log").scrollTop = $("log").scrollHeight;
+  return (await post("ask", {text, mode: how})).ok;
+}
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === m));
+  $("text").placeholder = m === "write" ? "Who is it for, and what should it say?" : "What do you need?";
+}
+function view(v) {
+  document.body.dataset.view = v;
+  document.querySelectorAll("[data-to]").forEach(b => b.setAttribute("aria-pressed", b.dataset.to === v));
+}
+function grow() { const t = $("text"); t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }
+
+TABS.forEach(t => { const b = el("button", {textContent: t, role: "tab", type: "button"}); b.setAttribute("aria-selected", t === tab); b.onclick = () => { tab = t; $("tabs").querySelectorAll("button").forEach(x => x.setAttribute("aria-selected", x === b)); draw(); }; $("tabs").append(b); });
+document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { setMode(b.dataset.mode); $("text").focus(); });
+document.querySelectorAll("[data-to]").forEach(b => b.onclick = () => view(b.dataset.to));
+$("form").onsubmit = async e => { e.preventDefault(); const t = $("text").value; if (await send(t, mode)) { $("text").value = ""; grow(); } };
+$("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("form").requestSubmit(); } };
+$("text").oninput = grow;
+$("stop").onclick = () => post("stop");
+$("clear").onclick = () => post("clear");
+$("reset").onclick = () => { if (confirm("Put the sample data back as it was? This clears the chat and anything you added to the sample.")) post("reset"); };
+addEventListener("resize", () => { $("log").scrollTop = $("log").scrollHeight; });
+addEventListener("pagehide", () => navigator.sendBeacon("/api/bye", JSON.stringify({token: TOKEN})));
+setMode("do"); look(); (async () => { for (;;) { await new Promise(r => setTimeout(r, now?.busy ? 500 : 2000)); await look(); } })();
+</script>
+</body>
+</html>
