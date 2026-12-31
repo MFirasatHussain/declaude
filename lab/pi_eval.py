@@ -24,7 +24,7 @@ if __name__ == "__main__":
             box = workspace()
             start, began = {f: (box.root / f).read_text("utf-8") for f in box.names()}, time.time()
             try:
-                done = subprocess.run(["node", str(CLI), "-p", "--no-session", "--offline", "-ne", "-ns", "-nc", "-np", "--provider", "ollama", "--model", "lab-qwen-16k",
+                done = subprocess.run(["node", str(CLI), "-p", "--no-session", "--offline", "-ne", "-ns", "-nc", "-np", "--provider", "ollama", "--model", "lab-qwen-16k", "--thinking", "off",
                                        "--tools", "read,edit,write,grep,find,ls", tasks.T[n]["request"]], cwd=box.root, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120, stdin=subprocess.DEVNULL)
                 answer, err = done.stdout.strip(), done.stderr.strip()[-300:]
             except subprocess.TimeoutExpired:
