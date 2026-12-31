@@ -119,3 +119,33 @@ class Gui(unittest.TestCase):
         self.assertEqual(code("/api/clear", {"token": "secret"}), 200)
         server.shutdown()
         server.server_close()
+
+    def test_phone_only_for_the_owner(self):
+        server = gui.Server(("127.0.0.1", 0), None)
+        port, app = server.server_address[1], self.app()
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+
+        def code(path="/api/look", body=None, **headers):
+            headers = {"X-Token": "secret", **{k.replace("_", "-"): v for k, v in headers.items()}}
+            try:
+                with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}{path}", body, headers), timeout=5) as reply:
+                    return reply.status
+            except urllib.error.HTTPError as e:
+                return e.code
+        me, name = {"Tailscale_User_Login": "Me@example.com"}, "laptop.tail1.ts.net"
+        server.RequestHandlerClass = gui.handler(app, port, "secret", (name, "me@example.com"))
+        self.assertEqual(code(Host=name, **me), 200)
+        self.assertEqual(code("/app.webmanifest", Host=name, **me), 200)
+        self.assertEqual(code(Host=name), 404)  # nobody named, as with a public visitor
+        self.assertEqual(code(Host=name, Tailscale_User_Login="other@example.com"), 404)
+        self.assertEqual(code(Host="evil.example", **me), 404)
+        self.assertEqual(code(Host=f"127.0.0.1:{port}", X_Forwarded_For="100.64.0.9"), 404)  # someone else on the network, claiming to be local
+        self.assertEqual(code(Host=name, X_Token="guess", **me), 404)
+        code("/api/quit", b'{"token": "secret"}', Host=name, **me)
+        self.assertFalse(app.quitting)  # only this computer can turn it off
+        code("/api/quit", b'{"token": "secret"}')
+        self.assertTrue(app.quitting)
+        server.RequestHandlerClass = gui.handler(app, port, "secret")
+        self.assertEqual(code(Host=name, **me), 404)  # not set up
+        server.shutdown()
+        server.server_close()

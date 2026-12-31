@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>DeClaude</title>
 <link rel="icon" href="/icon.png">
+<link rel="manifest" href="/app.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a2220" media="(prefers-color-scheme: dark)">
 <style>
 :root { color-scheme: light dark; --bg:#f1f4f3; --card:#fff; --ink:#17211e; --soft:#5a6964; --line:#d7dfdc; --go:#0a6b50; --go-ink:#fff; --mine:#dcebe5; --note:#fff3d6; --note-ink:#664600; --bad:#a3301f; }
 @media (prefers-color-scheme: dark) { :root { --bg:#111715; --card:#1a2220; --ink:#e6eeeb; --soft:#9aaba5; --line:#2d3936; --go:#5cc7a2; --go-ink:#08241b; --mine:#1f3a31; --note:#3a2f14; --note-ink:#f2d490; --bad:#ff9d8b; } }
@@ -87,7 +90,7 @@ nav button[aria-selected=true] { background:var(--mine); color:var(--ink); font-
 <header>
   <h1>DeClaude</h1><span class="where" id="where"></span>
   <div id="views"><button data-to="talk" aria-pressed="true">Chat</button><button data-to="stuff" aria-pressed="false">Your stuff</button></div>
-  <button class="quiet" id="clear">Clear chat</button><button class="quiet" id="reset" hidden>Reset sample data</button><button id="switch"></button>
+  <button class="quiet" id="clear">Clear chat</button><button class="quiet" id="reset" hidden>Reset sample data</button><button id="switch"></button><button class="quiet" id="quit" hidden>Turn off</button>
 </header>
 <main id="talk">
   <div id="log" aria-live="polite"></div>
@@ -162,11 +165,11 @@ const PANELS = {
   "Email": s => [...(now.sample ? [] : gmail()), el("h3", {textContent: "Drafts, never sent"}), ...(s.drafts.length ? [...s.drafts].reverse().map(d => item(d.subject || "(no subject)", "To " + d.to)).map((e, i) => (e.append(el("pre", {textContent: [...s.drafts].reverse()[i].body})), e)) : [hint("No drafts yet.")]),
     ...(now.sample ? [el("h3", {textContent: "Inbox"})] : []), ...(!now.sample ? [] : s.mail.length ? [...s.mail].sort((a, b) => b.date.localeCompare(a.date)).map(m => el("details", {className: "item"}, el("summary", {textContent: `${m.subject}, from ${m.from}`}), el("pre", {textContent: m.body}))) : [hint("No email loaded.")])],
   "Gym": s => s.workouts.length ? [...s.workouts].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30).flatMap(w => [el("h3", {textContent: `${w.name}, ${date(w.date)}`}), ...w.exercises.map(x => item(x.exercise, x.sets.map(([lb, n]) => `${lb} lb × ${n}`).join(", ")))]) : [hint("No workouts loaded.")],
-  "Reminders": s => [hint("These only go off while this window is open."), ...(s.jobs.length ? s.jobs.map(j => item(j.prompt, `${j.repeat === "once" ? date(j.on) : j.repeat === "weekly" ? "Every " + j.on[0].toUpperCase() + j.on.slice(1) : j.repeat === "weekdays" ? "Every weekday" : "Every day"} at ${clock(j.time)}`)) : [hint("None set.")])],
+  "Reminders": s => [hint(now.phone ? "These only go off while DeClaude is on, and show up in the chat." : "These only go off while this window is open."), ...(s.jobs.length ? s.jobs.map(j => item(j.prompt, `${j.repeat === "once" ? date(j.on) : j.repeat === "weekly" ? "Every " + j.on[0].toUpperCase() + j.on.slice(1) : j.repeat === "weekdays" ? "Every weekday" : "Every day"} at ${clock(j.time)}`)) : [hint("None set.")])],
   "Files": s => Object.keys(s.files).length ? Object.entries(s.files).map(([n, t]) => el("details", {className: "item file"}, el("summary", {textContent: n}), el("pre", {textContent: t}))) : [hint("No files yet.")],
 };
 function gmail() {
-  const says = {setup: "Gmail isn't set up yet. It needs private/google.json from Google Cloud.", off: "Connect Gmail so you can ask about your real email. It can only read: Google blocks anything else.", waiting: "Finish signing in on the Google page in your browser.",
+  const says = {setup: "Gmail isn't set up yet. It needs private/google.json from Google Cloud.", off: "Connect Gmail so you can ask about your real email. It can only read: Google blocks anything else.", waiting: "Finish signing in on the Google page, in the browser on your laptop.",
     on: "Gmail is connected, read-only. Ask in the chat and it searches for you.", expired: "The Google sign-in has run out. Connect again."}[now.gmail];
   const b = el("button", {type: "button", className: now.gmail === "on" ? "" : "go", textContent: now.gmail === "on" ? "Disconnect Gmail" : "Connect Gmail"});
   b.onclick = () => post(now.gmail === "on" ? "gmail/off" : "gmail/on");
@@ -183,8 +186,8 @@ const slow = () => now.busy && !now.steps.length && Date.now() - began > 8000;
 function draw() {
   if (!now.busy) began = 0; else began ||= Date.now();
   const same = (key, value) => { const v = JSON.stringify(value); if (drawn[key] === v) return true; drawn[key] = v; return false; };
-  $("where").textContent = down ? "The app has closed. Open it again from the desktop." : now.sample ? "Made-up sample data, on this computer" : "Your data, on this computer";
-  $("reset").hidden = !now.sample;
+  $("where").textContent = down ? now.here ? "The app has closed. Open it again from the desktop." : "Can't reach your laptop. It may be off or offline, or DeClaude isn't open." : now.sample ? "Made-up sample data" : now.here ? "Your data, on this computer" : "Your data, on your laptop";
+  $("reset").hidden = !now.sample; $("quit").hidden = !(now.here && now.phone) || down;
   $("switch").textContent = now.sample ? "Use my data" : "Use sample data"; $("switch").disabled = now.busy;
   $("send").hidden = now.busy; $("stop").hidden = !now.busy;
   $("reset").disabled = $("clear").disabled = now.busy;
@@ -194,7 +197,7 @@ function draw() {
     if (!now.chat.length && !now.busy) {
       const b = el("button", {className: "go", textContent: now.sample ? "What's on this Saturday?" : MINE[0][1][0], type: "button"});
       b.onclick = () => send(b.textContent, "do");
-      log.append(el("div", {id: "empty"}, el("h2", {textContent: "Ask for something in your own words"}), "It uses a small AI model that runs on this computer. Pick an example under Try it, or start with this one.", el("br"), b));
+      log.append(el("div", {id: "empty"}, el("h2", {textContent: "Ask for something in your own words"}), "It uses a small AI model that runs on your own laptop. Pick an example under Try it, or start with this one.", el("br"), b));
     }
     if (now.busy) log.append(el("div", {id: "live"}, el("div", {className: "now", textContent: now.question ? "Waiting for you" : now.steps.length ? "Working" : slow() ? "Still thinking. Qwen may be loading, which takes about half a minute" : "Thinking"}), el("div", {className: "steps"}, ...now.steps.map(stepLine))));
     if (now.question) {
@@ -245,6 +248,7 @@ $("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isCompos
 $("text").oninput = grow;
 $("stop").onclick = () => post("stop");
 $("clear").onclick = () => post("clear");
+$("quit").onclick = () => { if (confirm("Turn DeClaude off? Your phone won't reach it until you open it again on this computer.")) post("quit"); };
 $("switch").onclick = () => post("switch", {mine: now.sample});
 $("reset").onclick = () => { if (confirm("Put the sample data back as it was? This clears the chat and anything you added to the sample.")) post("reset"); };
 addEventListener("resize", () => { $("log").scrollTop = $("log").scrollHeight; });

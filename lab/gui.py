@@ -5,6 +5,7 @@ python -m lab.gui --workspace FOLDER    uses another folder
 python -m lab.gui --no-window           only the server
 
 It listens on 127.0.0.1 only, so nothing else on the network can reach it.
+A phone gets in through Tailscale Serve, and only from the account named in private/phone.json (see README).
 """
 import argparse
 import datetime as dt
@@ -32,6 +33,8 @@ from .tools import Toolbox
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLE, MINE = ROOT / "sample", ROOT / "workspace"
 KINDS = ("events", "notes", "memory", "jobs", "drafts", "mail", "workouts")
+PHONE = ROOT / "private" / "phone.json"  # {"host": this computer's Tailscale name, "login": the one account that may use it}
+PAGES = {"/icon.png": "image/png", "/icon-192.png": "image/png", "/icon-512.png": "image/png", "/icon-mask.png": "image/png", "/app.webmanifest": "application/manifest+json"}
 ANSWER_WAIT = 300  # seconds to wait for Allow or Don't allow; no answer means don't
 
 
@@ -109,7 +112,7 @@ class App:
         self.steps, self.question, self.reply = [], None, threading.Event()
         self.allow, self.stuff = False, {}
         self.said_yes, self.said_no = set(), set()
-        self.last_seen, self.leaving = time.time(), None
+        self.last_seen, self.leaving, self.quitting = time.time(), None, False
         self.open(self.root)
 
     def open(self, root):
@@ -323,7 +326,16 @@ def log(text):
         f.write(f"{dt.datetime.now():%Y-%m-%d %H:%M:%S} {text}\n")
 
 
-def handler(app, port, token):
+def phone():
+    """The Tailscale name and account from private/phone.json, or None if phone access isn't set up."""
+    try:
+        p = json.loads(PHONE.read_text("utf-8"))
+        return (p["host"].lower(), p["login"].lower()) if p["host"] and p["login"] else None
+    except (OSError, ValueError, KeyError, AttributeError):
+        return None
+
+
+def handler(app, port, token, remote=None):
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     class Handler(BaseHTTPRequestHandler):
@@ -334,22 +346,30 @@ def handler(app, port, token):
             data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
             self.send_response(code)
             for k, v in (("Content-Type", kind + "; charset=utf-8"), ("Content-Length", str(len(data))), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
-                         ("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")):
+                         ("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'")):
                 self.send_header(k, v)
             self.end_headers()
             self.wfile.write(data)
 
         def fits(self, key):
             """Other websites open in the browser must not be able to use this."""
-            return self.headers.get("Host") in hosts and (key is None or secrets.compare_digest(str(key).encode(), token.encode()))
+            return (self.local() or self.owner()) and (key is None or secrets.compare_digest(str(key).encode(), token.encode()))
+
+        def local(self):
+            """From this computer. Anything passed on by a proxy, such as Tailscale, is not, whatever Host it claims."""
+            return self.headers.get("Host") in hosts and not any(h.lower().startswith(("x-forwarded", "tailscale-", "forwarded")) for h in self.headers)
+
+        def owner(self):
+            """From the owner's own devices. Tailscale checks who is asking and sets this header itself; public Funnel visitors have none."""
+            return bool(remote) and self.headers.get("Host", "").lower() == remote[0] and self.headers.get_all("Tailscale-User-Login", []) != [] and [x.lower() for x in self.headers.get_all("Tailscale-User-Login")] == [remote[1]]
 
         def do_GET(self):
             if self.path == "/" and self.fits(None):
                 return self.send(200, (Path(__file__).parent / "gui.html").read_text("utf-8").replace("{{TOKEN}}", token).encode(), "text/html")
-            if self.path == "/icon.png" and self.fits(None):
-                return self.send(200, (Path(__file__).parent / "icon.png").read_bytes(), "image/png")
+            if self.path in PAGES and self.fits(None):
+                return self.send(200, (Path(__file__).parent / self.path[1:]).read_bytes(), PAGES[self.path])
             if self.path == "/api/look" and self.fits(self.headers.get("X-Token", "")):
-                return self.send(200, app.look())
+                return self.send(200, {**app.look(), "here": self.local(), "phone": bool(remote)})
             self.send(404, {"error": "not here"})
 
         def do_POST(self):
@@ -369,6 +389,7 @@ def handler(app, port, token):
                 "/api/answer": lambda: app.answer(body.get("id"), body.get("yes")), "/api/stop": app.stop, "/api/reset": app.reset, "/api/clear": app.clear,
                 "/api/switch": lambda: app.switch(body.get("mine") is True), "/api/gmail/on": app.connect, "/api/gmail/off": app.gmail.sign_out,
                 "/api/bye": lambda: setattr(app, "leaving", time.time()),
+                "/api/quit": lambda: self.local() and setattr(app, "quitting", True),
             }.get(self.path)
             if not does:
                 return self.send(404, {"error": "not here"})
@@ -415,8 +436,9 @@ def main():
     url = f"http://127.0.0.1:{args.port}/"
     if already(url):
         return args.no_window or window(url)
+    remote = phone()
     app = App(args.workspace or (MINE if Gmail().status() in ("on", "expired") else SAMPLE))
-    server = Server(("127.0.0.1", args.port), handler(app, args.port, secrets.token_urlsafe(24)))
+    server = Server(("127.0.0.1", args.port), handler(app, args.port, secrets.token_urlsafe(24), remote))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     wake_ollama()
     if not args.no_window:
@@ -424,6 +446,8 @@ def main():
     last = dt.datetime.now()
     while True:
         time.sleep(5)
+        if app.quitting:
+            return
         now = dt.datetime.now()
         try:
             app.remind(last, now)
@@ -431,7 +455,8 @@ def main():
             log(traceback.format_exc())
         last = now
         # close with the window. A reload, or another window that is still open, looks again well before this.
-        if not args.no_window and app.leaving and time.time() - app.leaving > 90 and not app.busy:
+        # With a phone set up it stays on, so the phone still works with the window closed.
+        if not args.no_window and not remote and app.leaving and time.time() - app.leaving > 90 and not app.busy:
             return
 
 
