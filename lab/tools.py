@@ -72,7 +72,7 @@ SMART = {
     "run_python": ("Run a short Python script and get what it prints. Use it for any arithmetic or data work. rows('file.csv') loads a CSV as a list of dicts with real numbers, "
                    "and save_rows('new.csv', list_of_dicts) writes one. Never retype data from a file.", {}),
     "list_events": ("List calendar events between two dates, both included.", {"from_date": DAY, "to_date": DAY}),
-    "add_note": ("Save a note. Use this for "note that ...", "make a note" or "write down".", {}),
+    "add_note": ("Save a note. Use this for 'note that ...', 'make a note' or 'write down'.", {}),
     "remember": ("Save a lasting fact about the user as a person. Only when they ask you to remember something.", {}),
     "add_job": ("Schedule a task for the assistant to do later by itself, or a reminder. Time is 24-hour HH:MM.", {
         "repeat": {"type": "string", "enum": ["once", "every-day", "monday-to-friday", "one-day-a-week"], "description": "'Every weekday' means monday-to-friday."},
@@ -213,7 +213,7 @@ def a_time(value):
 
 SAFE_IMPORTS = {"math", "json", "csv", "re", "statistics", "datetime", "collections", "itertools", "functools", "decimal", "fractions", "random", "string", "textwrap"}
 BLOCKED = {"eval", "exec", "compile", "__import__", "globals", "locals", "vars", "getattr", "setattr", "delattr", "input", "breakpoint", "help"}
-RUNNER = '''
+RUNNER = r'''
 import builtins, pathlib, sys
 root = pathlib.Path(sys.argv[1]).resolve()
 real = open
