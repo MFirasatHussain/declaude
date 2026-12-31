@@ -3,7 +3,7 @@ import json
 import tempfile
 import unittest
 
-from lab.harness import CONFIGS, Config, run
+from lab.harness import CONFIGS, Config, coming_days, run
 from lab.tools import TOOLS, Toolbox, clean, schema, ToolError
 
 
@@ -66,6 +66,17 @@ class Lab(unittest.TestCase):
     def test_guard_catches_a_false_claim(self):
         answer, info = run(Fake("I saved the note.", ("add_note", {"text": "milk"}), "Saved."), self.box, "note milk", CONFIGS["guards"])
         self.assertEqual((info["pushes"], len(self.box.load("notes"))), (1, 1))
+
+    def test_smart_tools(self):
+        self.box.smart = True
+        self.box.run("write_file", {"path": "trip.txt", "content": "Hotel: Pine Lodge"})
+        self.assertIn("trip.txt", self.box.run("search_mine", {"query": "hotel"})[0])
+        self.assertEqual(self.box.run("run_python", {"code": "x = 2\nx * 3"})[0], "6")
+        self.assertEqual(self.box.run("run_python", {"code": "print(5)"})[0], "5")
+        self.assertFalse(self.box.run("add_event", {"title": "a", "date": "2026-01-08", "start": "09:00", "end": "10:00"})[1])
+
+    def test_coming_days(self):
+        self.assertIn("2027-01-07 = Thursday, next Thursday, a week from today", coming_days(dt.datetime(2026, 12, 31, 9)))
 
     def test_stops(self):
         _, info = run(Fake(*[("read_file", {"path": "no"})] * 9), self.box, "x", CONFIGS["native"])

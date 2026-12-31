@@ -23,6 +23,7 @@ DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sun
 
 # name: (group, description, arguments, optional arguments)
 TOOLS = {
+    "search_mine": ("find", "Search everything the user has at once: files, notes, memory, email and calendar. Start here when it isn't clear where something is.", {"query": S}, ()),
     "list_files": ("files", "List every file in the workspace.", {}, ()),
     "read_file": ("files", "Read a text file.", {"path": S}, ()),
     "write_file": ("files", "Create a file or replace all of its content.", {"path": S, "content": S}, ()),
@@ -51,6 +52,7 @@ TOOLS = {
     "exercise_history": ("gym", "All logged sets of one exercise, newest first.", {"exercise": S}, ()),
 }
 GROUPS = {
+    "find": "find something of the user's when it isn't clear where it is",
     "files": "read, write, edit or search files", "web": "look things up on the internet", "notes": "save or find quick notes",
     "memory": "remember or recall facts about the user", "calendar": "see, add or delete calendar events",
     "schedule": "set up tasks that run later or repeat", "mail": "search and read email, write drafts",
@@ -142,7 +144,8 @@ exec(compile(code, "script", "exec"), {"__name__": "__main__", "open": guarded})
 class Toolbox:
     """Runs tool calls against one workspace folder. `web` can be replaced with saved pages for repeatable tests."""
 
-    def __init__(self, root, now=None, web=None):
+    def __init__(self, root, now=None, web=None, smart=False):
+        self.smart = smart  # tools that do more of the thinking: hints on empty results, totals, printed values
         self.root = Path(root).resolve()
         self.state = self.root / ".lab"
         self.state.mkdir(parents=True, exist_ok=True)
@@ -160,6 +163,16 @@ class Toolbox:
             result, ok = f"Error: {type(e).__name__}: {e}", False
         self.log.append({"tool": name, "args": args, "ok": ok, "result": result})
         return result, ok
+
+    def search_mine(self, query):
+        found = [(f"file {n} line {i}", line) for n in self.names() for i, line in enumerate((self.root / n).read_text("utf-8", "replace").splitlines(), 1) if line.strip()]
+        found += [(f"file name {n}", n) for n in self.names()]
+        found += [("note", x["text"]) for x in self.load("notes")] + [("memory", x) for x in self.load("memory")]
+        found += [(f"email id {m['id']} from {m['from']}", m["subject"] + ": " + m["body"][:150]) for m in self.load("mail")]
+        found += [(f"calendar event id {e['id']}", f"{e['title']} {a_date(e['date']):%A} {e['date']} {e['start']}-{e['end']}") for e in self.load("events")]
+        found += [(f"scheduled task", f"{j['name']}: {j['repeat']} {j['on']} at {j['time']}: {j['prompt']}") for j in self.load("jobs")]
+        hits = ranked(query, found, lambda f: f[0] + " " + f[1])[:12] if words(query) else []
+        return "\n".join(f"[{where}] {text[:220]}" for where, text in hits) or "Nothing matches. Try fewer or different words."
 
     # storage
     def load(self, name):
@@ -219,7 +232,7 @@ class Toolbox:
     def web_search(self, query):
         if self.web is not None:
             found = ranked(query, self.web, lambda p: p["title"] + " " + p["text"])[:4]
-            return "\n\n".join(f"{p['title']}\n{p['url']}\n{p['text'][:120]}..." for p in found) or "No results."
+            return "\n\n".join(f"{p['title']}\n{p['url']}\n{p['text'][:120]}..." for p in found) or "No results." + (" If the user has or wrote this themselves, use search_mine instead." if self.smart else "")
         page = fetch("https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": query}))
         out = []
         for m in re.finditer(r'class="result__a" href="([^"]+)"[^>]*>(.*?)</a>.*?class="result__snippet"[^>]*>(.*?)</a>', page, re.S):
@@ -265,10 +278,16 @@ class Toolbox:
     def list_events(self, from_date, to_date):
         a, b = a_date(from_date), a_date(to_date)
         found = sorted((e for e in self.load("events") if a <= a_date(e["date"]) <= b), key=lambda e: (e["date"], e["start"]))
-        return "\n".join(f"id {e['id']}: {a_date(e['date']):%A} {e['date']} {e['start']}-{e['end']} {e['title']}" for e in found) or "No events then."
+        show = lambda es: "\n".join(f"id {e['id']}: {a_date(e['date']):%A} {e['date']} {e['start']}-{e['end']} {e['title']}" for e in es)
+        if self.smart and not found:
+            later = sorted((e for e in self.load("events") if a_date(e["date"]) >= self.now.date()), key=lambda e: (e["date"], e["start"]))[:8]
+            return "No events in those dates." + (" The next events are:\n" + show(later) if later else "")
+        return show(found) or "No events then."
 
     def add_event(self, title, date, start, end):
         day, start, end = a_date(date), a_time(start), a_time(end)
+        if self.smart and day < self.now.date():
+            raise ToolError(f"{day} is in the past. Today is {self.now:%A %Y-%m-%d}.")
         if end <= start:
             raise ToolError("The end must be after the start.")
         events = self.load("events")
@@ -327,6 +346,10 @@ class Toolbox:
             tree = ast.parse(code)
         except SyntaxError as e:
             raise ToolError(f"Python syntax error on line {e.lineno}: {e.msg}")
+        if self.smart and tree.body and isinstance(tree.body[-1], ast.Expr) and not (isinstance(tree.body[-1].value, ast.Call) and getattr(tree.body[-1].value.func, "id", "") == "print"):
+            last = tree.body[-1]
+            last.value = ast.Call(ast.Name("print", ast.Load()), [last.value], [])
+            code = ast.unparse(ast.fix_missing_locations(tree))
         for node in ast.walk(tree):
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
             for n in names:
@@ -348,7 +371,8 @@ class Toolbox:
         return "\n".join(f"{w['date']} {w['name']}: " + "; ".join(f"{x['exercise']} " + ", ".join(f"{s[0]} lb x {s[1]}" for s in x["sets"]) for x in w["exercises"]) for w in found) or "No workouts."
 
     def exercise_history(self, exercise):
-        rows = [f"{w['date']}: " + ", ".join(f"{s[0]} lb x {s[1]}" for s in x["sets"])
+        top = lambda x: f" (heaviest {max(s[0] for s in x['sets'])} lb, volume {sum(s[0] * s[1] for s in x['sets'])} lb)" if self.smart else ""
+        rows = [f"{w['date']}: " + ", ".join(f"{s[0]} lb x {s[1]}" for s in x["sets"]) + top(x)
                 for w in sorted(self.load("workouts"), key=lambda w: w["date"], reverse=True) for x in w["exercises"] if words(exercise) <= words(x["exercise"])]
         known = sorted({x["exercise"] for w in self.load("workouts") for x in w["exercises"]})
         return "\n".join(rows) or f"Nothing logged under that name. Logged exercises: {', '.join(known)}"
