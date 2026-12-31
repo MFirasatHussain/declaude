@@ -136,6 +136,7 @@ class Gui(unittest.TestCase):
         server.RequestHandlerClass = gui.handler(app, port, "secret", (name, "me@example.com"))
         self.assertEqual(code(Host=name, **me), 200)
         self.assertEqual(code("/app.webmanifest", Host=name, **me), 200)
+        self.assertEqual((code("/api/key", Host=name, X_App="1", **me), code("/api/key", Host=name, **me), code("/api/key", Host=name, X_App="1")), (200, 404, 404))
         self.assertEqual(code(Host=name), 404)  # nobody named, as with a public visitor
         self.assertEqual(code(Host=name, Tailscale_User_Login="other@example.com"), 404)
         self.assertEqual(code(Host="evil.example", **me), 404)

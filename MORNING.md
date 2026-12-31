@@ -1,5 +1,9 @@
 # Overnight results, 31 December 2026
 
+## Android app (31 December)
+
+A native app now lives in `android/`. Tested on a plugged-in Pixel 6a over Tailscale with sample data: a question, a reminder, a scam email (it asked first and nothing changed after "Don't allow"), a letter, and the laptop app being closed. A reminder rang on time with DeClaude closed on the laptop. 15 app tests and 46 Python tests pass. Not tested: real email through the app, the Pixel 11 Pro, a phone restart. The phone only learns about new reminders while the app is open.
+
 Qwen 3.5 4B on your laptop, nothing sent to a cloud model.
 
 ## Gmail, 31 December

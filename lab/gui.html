@@ -84,6 +84,17 @@ nav button[aria-selected=true] { background:var(--mine); color:var(--ink); font-
   body[data-view=talk] aside, body[data-view=stuff] #talk { display:none; }
   button { min-height:42px; }
 }
+@font-face { font-family:Bricolage; src:url(/font.ttf); font-weight:200 800; }
+header h1, #empty h2, #panel h3, .receipt b, #ask p { font-family:Bricolage,"Segoe UI Variable Display",system-ui,sans-serif; letter-spacing:-.01em; }
+header h1 { font-size:21px; font-weight:700; }
+#empty { text-align:left; } #empty h2 { font-size:34px; font-weight:700; line-height:1.1; letter-spacing:-.02em; }
+#panel h3 { font-size:16.5px; color:var(--go); }
+.receipt { background:var(--card); border:1px solid var(--line); border-bottom:0; border-radius:10px 10px 0 0; padding:12px 16px 16px; margin:10px 0 12px; position:relative; max-width:460px; }
+.receipt::after { content:""; position:absolute; left:-1px; right:-1px; bottom:-6px; height:7px; background:linear-gradient(135deg,var(--card) 50%,transparent 50%) 0 0/10px 7px,linear-gradient(225deg,var(--card) 50%,transparent 50%) 0 0/10px 7px; }
+.receipt b { color:var(--go); font-size:16px; font-weight:600; }
+.receipt div { padding:7px 0; font:13px/1.45 Consolas,ui-monospace,monospace; overflow-wrap:anywhere; } .receipt div + div { border-top:1px solid var(--line); }
+.receipt small { display:block; font:12px/1.4 "Segoe UI",system-ui,sans-serif; color:var(--soft); }
+.previews { display:inline-block; background:var(--note); color:var(--note-ink); border-radius:8px; padding:5px 10px; font-size:13px; margin-top:8px; }
 </style>
 </head>
 <body data-view="talk">
@@ -136,7 +147,8 @@ function message(m) {
   box.append(el("div", {className: "say" + (letter ? " letter" : "")}, ...bold(m.text)));
   if (m.problems?.length) box.append(el("div", {className: "changed", textContent: "Still breaks one of your writing rules: " + m.problems.join(" ")}));
   if (m.doubts?.length) box.append(el("div", {className: "changed"}, el("b", {textContent: "Check this. It may not be something you said"}), el("ul", {}, ...m.doubts.map(d => el("li", {textContent: d})))));
-  if (m.changed?.length) box.append(el("div", {className: "changed"}, el("b", {textContent: "What really changed"}), el("ul", {}, ...m.changed.map(c => el("li", {textContent: c})))));
+  if (m.changed?.length) box.append(el("div", {className: "receipt"}, el("b", {textContent: "What really changed"}), ...m.changed.map(c => { const i = c.indexOf(": "); return el("div", {}, i > 0 ? el("small", {textContent: c.slice(0, i)}) : null, c.slice(i > 0 ? i + 2 : 0)); })));
+  if (!m.error && m.steps?.some(s => /^(id m\d+: from|\[email id )/m.test(s.detail)) && !m.steps.some(s => s.text.startsWith("Read an email"))) box.append(el("div", {className: "previews", textContent: "Based on subject lines and previews only. It didn't open an email."}));
   const meta = el("div", {className: "meta"});
   if (letter) {
     const copy = el("button", {textContent: "Copy", type: "button"});
@@ -197,7 +209,7 @@ function draw() {
     if (!now.chat.length && !now.busy) {
       const b = el("button", {className: "go", textContent: now.sample ? "What's on this Saturday?" : MINE[0][1][0], type: "button"});
       b.onclick = () => send(b.textContent, "do");
-      log.append(el("div", {id: "empty"}, el("h2", {textContent: "Ask for something in your own words"}), "It uses a small AI model that runs on your own laptop. Pick an example under Try it, or start with this one.", el("br"), b));
+      log.append(el("div", {id: "empty"}, el("h2", {textContent: "What do you need done?"}), "It uses a small AI model that runs on your own laptop. Pick an example under Try it, or start with this one.", el("br"), b));
     }
     if (now.busy) log.append(el("div", {id: "live"}, el("div", {className: "now", textContent: now.question ? "Waiting for you" : now.steps.length ? "Working" : slow() ? "Still thinking. Qwen may be loading, which takes about half a minute" : "Thinking"}), el("div", {className: "steps"}, ...now.steps.map(stepLine))));
     if (now.question) {

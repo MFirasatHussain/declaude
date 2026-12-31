@@ -1,4 +1,4 @@
-# Harness Lab
+# DeClaude
 
 How much everyday assistant work can a 4-billion-parameter model do on a laptop, if the code around it is good enough?
 
@@ -21,6 +21,7 @@ python -m lab.app --jobs               run scheduled tasks while this stays open
 
 It works in the `workspace` folder. It can't reach files outside it, and it never sends email: it only saves drafts.
 From a phone: install Tailscale on both devices, put `{"host": "NAME.ts.net", "login": "YOUR TAILSCALE LOGIN"}` in `private/phone.json`, restart the app and run `tailscale serve --bg 8765`. Then open `https://NAME.ts.net` on the phone. Only that login gets in. Don't use `tailscale funnel`, which is public; the app refuses those visitors anyway. With this file in place the app stays on after its window closes, until you press Turn off. `tailscale serve reset` ends phone access.
+There is also a native Android app in `android/` (Kotlin, Compose). It talks to the same laptop over the same Tailscale link, and copies reminders into the phone's own alarms, so they go off with the laptop asleep. Build it with JDK 17: `cd android`, then `gradlew :app:assembleRelease`. Put `declaude.host=NAME.ts.net` in `android/local.properties` to have the address filled in. Once built, the phone can install it from `https://NAME.ts.net/app.apk`. Headings use Bricolage Grotesque (SIL Open Font License, `android/FONT-LICENSE.txt`).
 Calendar and gym read JSON files in `workspace/.lab`. They aren't connected to live accounts.
 Gmail can be connected, read-only: put a desktop app file from your own Google Cloud project at `private/google.json`, then press Connect Gmail in the Email tab. Google enforces the read-only part. Once a request has read real email, the web is off for the rest of it, so an email can't get private details sent out in a web address.
 Chats that quote your email are saved in `workspace/.lab`, on this computer only. Clear chat removes them.
@@ -52,6 +53,7 @@ Scores are in `results`. Each technique is a switch in `lab/harness.py`, so it c
 - `lab/tools.py`: the tools
 - `lab/gui.py`, `lab/gui.html`: the app window; `lab/sample.py`: its sample data
 - `lab/gmail.py`: the Gmail connector
+- `android/`: the phone app
 - `lab/voice.py`: writes in your voice; rules in `private/voice.json`, or `voice.example.json`
 - `lab/tasks.py`, `lab/evals.py`: tasks, checks and scoring
 - `lab/pi_eval.py`: the same tasks through the Pi harness

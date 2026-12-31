@@ -9,6 +9,7 @@ A phone gets in through Tailscale Serve, and only from the account named in priv
 """
 import argparse
 import datetime as dt
+import hashlib
 import json
 import re
 import secrets
@@ -35,6 +36,8 @@ SAMPLE, MINE = ROOT / "sample", ROOT / "workspace"
 KINDS = ("events", "notes", "memory", "jobs", "drafts", "mail", "workouts")
 PHONE = ROOT / "private" / "phone.json"  # {"host": this computer's Tailscale name, "login": the one account that may use it}
 PAGES = {"/icon.png": "image/png", "/icon-192.png": "image/png", "/icon-512.png": "image/png", "/icon-mask.png": "image/png", "/app.webmanifest": "application/manifest+json"}
+APK = ROOT / "android" / "app" / "build" / "outputs" / "apk" / "release" / "app-release.apk"
+FONT = ROOT / "android" / "app" / "src" / "main" / "res" / "font" / "bricolage.ttf"
 ANSWER_WAIT = 300  # seconds to wait for Allow or Don't allow; no answer means don't
 
 
@@ -345,8 +348,8 @@ def handler(app, port, token, remote=None):
         def send(self, code, body, kind="application/json"):
             data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
             self.send_response(code)
-            for k, v in (("Content-Type", kind + "; charset=utf-8"), ("Content-Length", str(len(data))), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
-                         ("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'")):
+            for k, v in (("Content-Type", kind if "android" in kind else kind + "; charset=utf-8"), ("Content-Length", str(len(data))), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"),
+                         ("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'")):
                 self.send_header(k, v)
             self.end_headers()
             self.wfile.write(data)
@@ -368,8 +371,16 @@ def handler(app, port, token, remote=None):
                 return self.send(200, (Path(__file__).parent / "gui.html").read_text("utf-8").replace("{{TOKEN}}", token).encode(), "text/html")
             if self.path in PAGES and self.fits(None):
                 return self.send(200, (Path(__file__).parent / self.path[1:]).read_bytes(), PAGES[self.path])
+            if self.path == "/font.ttf" and self.fits(None) and FONT.exists():
+                return self.send(200, FONT.read_bytes(), "font/ttf")
+            if self.path == "/api/key" and self.headers.get("X-App") and self.fits(None):  # for the Android app. A web page can't send that header here, or read the reply.
+                return self.send(200, {"token": token})
+            if self.path == "/app.apk" and self.fits(None) and APK.exists():
+                return self.send(200, APK.read_bytes(), "application/vnd.android.package-archive")
             if self.path == "/api/look" and self.fits(self.headers.get("X-Token", "")):
-                return self.send(200, {**app.look(), "here": self.local(), "phone": bool(remote)})
+                look = {**app.look(), "here": self.local(), "phone": bool(remote)}
+                look["mark"] = hashlib.sha1(json.dumps(look, sort_keys=True).encode()).hexdigest()
+                return self.send(200, {"same": True} if self.headers.get("X-Seen") == look["mark"] else look)  # saves mobile data
             self.send(404, {"error": "not here"})
 
         def do_POST(self):
