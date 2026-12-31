@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from lab.harness import CONFIGS, Config, coming_days, run
-from lab.tools import TOOLS, Toolbox, clean, pieces, schema, ToolError
+from lab.tools import TOOLS, Toolbox, clean, pieces, plain_date, schema, ToolError
 
 
 class Fake:
@@ -74,6 +74,24 @@ class Lab(unittest.TestCase):
         self.assertEqual(self.box.run("run_python", {"code": "x = 2\nx * 3"})[0], "6")
         self.assertEqual(self.box.run("run_python", {"code": "print(5)"})[0], "5")
         self.assertFalse(self.box.run("add_event", {"title": "a", "date": "2026-01-08", "start": "09:00", "end": "10:00"})[1])
+
+    def test_plain_dates(self):
+        thursday = dt.date(2026, 12, 31)
+        for words, want in {"next Thursday": "2027-01-07", "tomorrow": "2027-01-01", "monday": "2027-01-04", "Monday next week": "2027-01-04", "Friday of next week": "2027-01-08",
+                            "6 January": "2027-01-06", "January 6th": "2027-01-06", "15 March 2028": "2028-03-15", "in 2 weeks": "2027-01-14", "2027-01-31": "2027-01-31", "today": "2026-12-31"}.items():
+            self.assertEqual(str(plain_date(words, thursday)), want, words)
+        self.assertEqual(str(plain_date("next monday", dt.date(2027, 1, 4))), "2027-01-11")
+        for bad in ("someday", "31 february"):
+            with self.assertRaises(ToolError):
+                plain_date(bad, thursday)
+
+    def test_smart_jobs_and_checklists(self):
+        self.box.smart = True
+        self.box.run("add_job", {"name": "a", "prompt": "b", "time": "07:30", "repeat": "monday-to-friday"})
+        self.box.run("add_job", {"name": "c", "prompt": "d", "time": "21:00", "repeat": "once", "on": "tomorrow"})
+        self.assertEqual([(j["repeat"], j["on"]) for j in self.box.load("jobs")], [("weekdays", ""), ("once", "2027-01-01")])
+        self.box.run("write_file", {"path": "t.md", "content": "- [ ] a\n- [x] b\n"})
+        self.assertIn("1 open, 1 done", self.box.run("read_file", {"path": "t.md"})[0])
 
     def test_long_files(self):
         self.assertEqual("".join(pieces("ab\n" * 9000)), "ab\n" * 9000)

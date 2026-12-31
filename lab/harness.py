@@ -16,6 +16,7 @@ class Config:
     guards: bool = False    # plain-code checks: repeated calls, and claims that no tool call backs up
     dates: bool = False     # show the coming days, so the model looks dates up instead of working them out
     smart: bool = False     # tools that give hints, totals and one search over everything
+    prefetch: bool = False  # search the user's own things for the request before the model starts
     docs: bool = False      # a tool that reads long files piece by piece with extra model calls
     think: bool = False     # let the model reason before each step
     max_steps: int = 14
@@ -33,6 +34,8 @@ CONFIGS = {c.name: c for c in [
     Config("smart", smart=True),
     Config("best", dates=True, smart=True, guards=True),
 ]}
+CONFIGS["smart+guards"] = Config("smart+guards", smart=True, guards=True)
+CONFIGS["smart+prefetch"] = Config("smart+prefetch", smart=True, guards=True, prefetch=True)
 for extra in ("route", "check", "plan", "think"):
     CONFIGS["best+" + extra] = replace(CONFIGS["best"], name="best+" + extra, **{extra: True})
 CONFIGS["best+docs"] = replace(CONFIGS["best"], name="best+docs", docs=True)
@@ -95,8 +98,8 @@ def review(model, task, log, answer):
     return ((got or {}).get("missing") or "").strip()
 
 
-def json_form(names):
-    calls = [obj(tool={"type": "string", "enum": [n]}, args=schema(n)["function"]["parameters"]) for n in names]
+def json_form(names, smart=False):
+    calls = [obj(tool={"type": "string", "enum": [n]}, args=schema(n, smart)["function"]["parameters"]) for n in names]
     return {"anyOf": calls + [obj(tool={"type": "string", "enum": ["finish"]}, args=obj(answer={"type": "string"}))]}
 
 
@@ -121,13 +124,17 @@ def run(model, box, task, config, history=()):
         info["plan"] = make_plan(model, task)
         if len(info["plan"]) > 1:
             system += "\n\nChecklist for this request:\n" + "\n".join(f"{i}. {s}" for i, s in enumerate(info["plan"], 1))
+    if config.prefetch:
+        found = box.search_mine(task)
+        if not found.startswith("Nothing"):
+            system += "\n\nThings the user has that may matter here (found by searching for their words; parts only, and maybe unrelated):\n" + "\n".join(found.splitlines()[:8])
     messages = [{"role": "system", "content": system}, *history, {"role": "user", "content": task}]
-    tools = [schema(n) for n in names]
+    tools = [schema(n, config.smart) for n in names]
     failures, seen, answer = 0, {}, ""
 
     for _ in range(config.max_steps):
         if config.style == "json":
-            reply = model.chat(messages, schema=json_form(names), think=config.think)
+            reply = model.chat(messages, schema=json_form(names, config.smart), think=config.think)
             try:
                 call = json.loads(reply["content"])
             except ValueError:

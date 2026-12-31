@@ -63,17 +63,38 @@ GROUPS = {
 CHANGES = {"write_file", "edit_file", "add_note", "remember", "add_event", "delete_event", "add_job", "remove_job", "draft_mail"}
 
 
-def schema(name):
-    _, description, args, optional = TOOLS[name]
+DAY = {"type": "string", "description": "Copy the user's own words, such as 'next thursday', 'tomorrow' or '8 january'. The date is worked out for you. YYYY-MM-DD also works."}
+# Clearer wording for the tools that small models misread. Used when smart is on.
+SMART = {
+    "add_event": ("Add a calendar event. Times are 24-hour HH:MM.", {"date": DAY}),
+    "list_events": ("List calendar events between two dates, both included.", {"from_date": DAY, "to_date": DAY}),
+    "add_note": ("Save a note. Use this when the user says note, jot down or write down.", {}),
+    "remember": ("Save a lasting fact about the user as a person. Only when they ask you to remember something.", {}),
+    "add_job": ("Schedule a task for the assistant to do later by itself, or a reminder. Time is 24-hour HH:MM.", {
+        "repeat": {"type": "string", "enum": ["once", "every-day", "monday-to-friday", "one-day-a-week"], "description": "'Every weekday' means monday-to-friday."},
+        "on": {"type": "string", "description": "For once: the day in the user's words, such as 'tomorrow'. For one-day-a-week: the weekday. Leave out otherwise."}}),
+}
+REPEATS = {"every-day": "daily", "monday-to-friday": "weekdays", "one-day-a-week": "weekly"}
+
+
+def spec_of(name, smart=False):
+    group, description, args, optional = TOOLS[name]
+    if smart and name in SMART:
+        description, args = SMART[name][0], {**args, **SMART[name][1]}
+    return group, description, args, optional
+
+
+def schema(name, smart=False):
+    _, description, args, optional = spec_of(name, smart)
     return {"type": "function", "function": {"name": name, "description": description, "parameters": {
         "type": "object", "properties": args, "required": [a for a in args if a not in optional]}}}
 
 
-def clean(name, args):
+def clean(name, args, smart=False):
     """Checks a call and repairs harmless slips. Raises ToolError with a fix the model can follow."""
     if name not in TOOLS:
         raise ToolError(f"There is no tool called {name}. Tools: {', '.join(TOOLS)}")
-    _, _, spec, optional = TOOLS[name]
+    _, _, spec, optional = spec_of(name, smart)
     if isinstance(args, str):
         try:
             args = json.loads(args)
@@ -132,6 +153,40 @@ def a_date(value):
         raise ToolError(f"'{value}' is not a date like 2027-01-31.")
 
 
+MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
+
+
+def plain_date(value, today):
+    """Turns 'next thursday', 'tomorrow', '8 january' or 'in 2 weeks' into a date. Days are always ahead of today."""
+    v = re.sub(r"[,.]|\b(on|the|of|at)\b", " ", value.strip().lower())
+    v = re.sub(r"\s+", " ", re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", v)).strip()
+    if m := re.search(r"\d{4}-\d{2}-\d{2}", v):
+        return a_date(m[0])
+    if v in ("today", "tonight", "now"):
+        return today
+    if "day after tomorrow" in v:
+        return today + dt.timedelta(2)
+    if v.startswith("tomorrow"):
+        return today + dt.timedelta(1)
+    if m := re.fullmatch(r"(?:in )?(\d+|a|one|two|three) (day|week)s?(?: from (?:now|today))?", v):
+        n = {"a": 1, "one": 1, "two": 2, "three": 3}.get(m[1]) or int(m[1])
+        return today + dt.timedelta(n * (7 if m[2] == "week" else 1))
+    month = next((i for i, name in enumerate(MONTHS, 1) if re.search(rf"\b{name[:3]}({name[3:]})?\b", v)), None)
+    if month and (m := re.search(r"\b(\d{1,2})\b(?!\d)", v)):
+        year = re.search(r"\b(20\d\d)\b", v)
+        try:
+            day = dt.date(int(year[1]) if year else today.year, month, int(m[1]))
+            return day if year or day >= today else day.replace(year=today.year + 1)
+        except ValueError:
+            raise ToolError(f"'{value}' is not a real date.")
+    week_day = next((i for i, d in enumerate(DAYS) if re.search(rf"\b{d}\b", v)), None)
+    if week_day is not None:
+        if "next week" in v:
+            return today + dt.timedelta(7 - today.weekday() + week_day)
+        return today + dt.timedelta((week_day - today.weekday() - 1) % 7 + 1)
+    raise ToolError(f"'{value}' is not a day I can work out. Use words like 'next thursday', or YYYY-MM-DD.")
+
+
 def a_time(value):
     m = re.fullmatch(r"(\d{1,2}):(\d{2})(?::00)?", value.strip())
     if not m or int(m[1]) > 23 or int(m[2]) > 59:
@@ -171,7 +226,11 @@ class Toolbox:
 
     def run(self, name, args):
         try:
-            args = clean(name, args)
+            args = clean(name, args, self.smart)
+            if self.smart:
+                args = {k: str(plain_date(v, self.now.date())) if k in ("date", "from_date", "to_date") else REPEATS.get(v, v) if k == "repeat" else v for k, v in args.items()}
+                if args.get("repeat") == "once" and args.get("on"):
+                    args["on"] = str(plain_date(args["on"], self.now.date()))
             result, ok = getattr(self, name)(**args), True
         except ToolError as e:
             result, ok = f"Error: {e}", False
@@ -219,6 +278,9 @@ class Toolbox:
 
     def read_file(self, path):
         text = self.existing(path).read_text("utf-8", "replace")
+        boxes = re.findall(r"(?m)^\s*[-*] \[([ xX])\]", text)
+        if self.smart and boxes:
+            text += f"\n(checklist count: {boxes.count(' ')} open, {len(boxes) - boxes.count(' ')} done)"
         return text if len(text) <= 6000 else text[:6000] + f"\n[cut: this file has {len(text)} characters. Use {'ask_file' if self.model else 'search_files or run_python'} for the rest]"
 
     def ask_file(self, path, question):
@@ -249,7 +311,7 @@ class Toolbox:
         if n != 1:
             raise ToolError("That text is not in the file. Read it and copy the text exactly." if not n else f"That text is there {n} times. Give more of the text around it.")
         p.write_text(text.replace(find, replace), "utf-8")
-        return f"Changed {path}."
+        return f"Changed {path}." + (f" It now says:\n{self.read_file(path)}" if self.smart and len(text) < 1500 else "")
 
     def search_files(self, text):
         hits = []
