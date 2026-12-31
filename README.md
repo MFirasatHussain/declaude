@@ -14,7 +14,9 @@ python -m lab.app --jobs               run scheduled tasks while this stays open
 ```
 
 It works in the `workspace` folder. It can't reach files outside it, and it never sends email: it only saves drafts.
-Mail, calendar and gym read JSON files in `workspace/.lab`. They aren't connected to real accounts.
+Mail, calendar and gym read JSON files in `workspace/.lab`. They aren't connected to live accounts.
+Load your own calendar or gym history from an export: `python -m lab.connect calendar.ics` or `python -m lab.connect workouts.csv`.
+Before it reads anything, the harness decides from your words alone which kinds of change are allowed. If the model wants another one, it asks you first.
 Web search covers Wikipedia. Set `BRAVE_API_KEY` for the whole web.
 Scripts the model writes are fenced (few imports, workspace files only, 10 seconds). That stops accidents, not a determined attacker.
 

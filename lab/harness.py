@@ -44,6 +44,7 @@ CONFIGS["v3"] = Config("v3", smart=True, guards=True, rules=True, knows=True)
 CONFIGS["v4"] = replace(CONFIGS["v3"], name="v4", permit=True)
 CONFIGS["v4+think"] = replace(CONFIGS["v4"], name="v4+think", think=True)
 CONFIGS["v4+docs"] = replace(CONFIGS["v4"], name="v4+docs", docs=True)
+CONFIGS["v4+think+docs"] = replace(CONFIGS["v4"], name="v4+think+docs", think=True, docs=True)
 CONFIGS["v3+prefetch"] = replace(CONFIGS["v3"], name="v3+prefetch", prefetch=True)
 CONFIGS["v3+docs"] = replace(CONFIGS["v3"], name="v3+docs", docs=True)
 for extra in ("route", "check", "plan", "think"):
@@ -163,7 +164,8 @@ def run(model, box, task, config, history=()):
     box.allowed = None
     if config.permit:
         info["allowed"] = box.allowed = allowed_changes(model, task, history)
-        names = [n for n in names if n not in CHANGES or n in box.allowed]
+        if not box.confirm:  # with a user there to ask, the model may still propose other changes
+            names = [n for n in names if n not in CHANGES or n in box.allowed]
     if config.route:
         info["groups"] = pick_groups(model, task)
         names = [n for n in names if TOOLS[n][0] in info["groups"] + ["find"]]

@@ -118,6 +118,9 @@ class Lab(unittest.TestCase):
         self.assertEqual((self.box.load("memory"), len(self.box.load("notes"))), ([], 1))
         self.box.request, self.box.allowed = "hi", []
         self.assertFalse(self.box.run("run_python", {"code": "open('a.txt','w').write('x')"})[1])
+        self.box.confirm = lambda name, args: name == "remember"
+        self.assertTrue(self.box.run("remember", {"fact": "x"})[1])
+        self.assertFalse(self.box.run("add_note", {"text": "x"})[1])
         self.assertEqual({t for _, ts in PERMITS.values() for t in ts}, CHANGES)
 
     def test_busy_and_next_week(self):

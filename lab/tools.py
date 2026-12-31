@@ -261,12 +261,15 @@ class Toolbox:
         self.log = []
         self.request = None  # the user's words. When set, deletions and weekdays are checked against them.
         self.warned = set()
+        self.confirm = None  # asks the user about a change they may not have asked for. None means no.
         self.allowed = None  # change tools this request may use. None means all.
 
     def refuse(self, name, args):
         """Plain-code rules that hold whatever the model wants."""
         said = (self.request or "").lower()
         if self.allowed is not None and name in CHANGES and name not in self.allowed:
+            if self.confirm and self.confirm(name, args):
+                return
             raise ToolError(f"The user did not ask for this kind of change, so {name} is blocked.")
         if name in ("delete_event", "remove_job") and not re.search(
                 r"\b(delet|cancel|remov|mov|reschedul|chang|clear|push|drop|replac|instead|shift|swap|stop|get rid|postpon|calendar|schedule|reminder)", said):

@@ -8,6 +8,7 @@ python -m lab.app --jobs           run scheduled tasks as they come due (keep it
 import argparse
 import datetime as dt
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -41,6 +42,12 @@ def request(model, box, text, config, history=(), show=True):
     return answer or f"(stopped: {info['stopped']})"
 
 
+def confirm(name, args):
+    """Shown when the model wants a change that the request doesn't clearly ask for."""
+    print(f"  ? It wants to use {name} {json.dumps(args, ensure_ascii=False)[:300]}")
+    return input("    You didn't clearly ask for that. Allow it? y/n ").strip().lower() == "y"
+
+
 def jobs(model, box, config):
     print("Waiting for scheduled tasks. Results go to inbox.md in the workspace. Ctrl+C stops.")
     last = dt.datetime.now()
@@ -61,13 +68,15 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("request", nargs="*")
     p.add_argument("--model", default="qwen3.5:4b")
-    p.add_argument("--config", default="best", choices=list(CONFIGS))
+    p.add_argument("--config", default="v4+think+docs", choices=list(CONFIGS))
     p.add_argument("--workspace", default=str(ROOT / "workspace"))
     p.add_argument("--write", action="store_true")
     p.add_argument("--jobs", action="store_true")
     args = p.parse_args()
     model, config = Model(args.model), CONFIGS[args.config]
     box, text = Toolbox(args.workspace), " ".join(args.request)
+    if not args.jobs and sys.stdin.isatty():
+        box.confirm = confirm
     if args.jobs:
         return jobs(model, box, config)
     if args.write:
